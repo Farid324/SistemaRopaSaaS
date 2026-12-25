@@ -1,131 +1,94 @@
 // backend/src/services/dashboard.service.ts
 
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { redondear } from '../shared/esquemas';
+import { hoyReloj, desdeBolivia, rangoDeDias } from '../shared/fechas';
+import { FiltrosVenta, ventasService } from './ventas.service';
+
+/** Cuántos tramos muestra cada periodo de los gráficos, contando el actual. */
+const PERIODOS = {
+  diario: { unidad: 'day', tramos: 14 },
+  semanal: { unidad: 'week', tramos: 8 },
+  mensual: { unidad: 'month', tramos: 12 },
+  anual: { unidad: 'year', tramos: 5 },
+} as const;
+export type Periodo = keyof typeof PERIODOS;
+
+/** Primer día (en hora de Bolivia) del tramo que está `atras` tramos antes del actual. */
+function inicioDeTramo(periodo: Periodo, atras: number, hoy = hoyReloj()): Date {
+  const [anio, mes, dia] = [hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()];
+  if (periodo === 'anual') return new Date(Date.UTC(anio - atras, 0, 1));
+  if (periodo === 'mensual') return new Date(Date.UTC(anio, mes - atras, 1));
+  if (periodo === 'semanal') return new Date(Date.UTC(anio, mes, dia - ((hoy.getUTCDay() + 6) % 7) - 7 * atras)); // desde el lunes
+  return new Date(Date.UTC(anio, mes, dia - atras));
+}
 
 export const dashboardService = {
-  // ── Stats generales ──────────────────────────────────────────────────────────
-  async getStats(empresaId: string, sucursalId?: string) {
-    const pWhere: any = { empresaId };
-    const vWhere: any = { empresaId };
-    if (sucursalId) {
-      pWhere.sucursalId = sucursalId;
-      vWhere.sucursalId = sucursalId;
-    }
+  /** Lo que se ve al abrir el panel. `propias` limita la lista de hoy a las ventas de esa persona. */
+  async resumen(empresaId: string, sucursalId?: string, propias?: string) {
+    const hoy = hoyReloj().toISOString().slice(0, 10);
+    const donde = { empresaId, sucursalId };
 
-    const [totalPrendas, disponibles, vendidas, reservadas, totalVentas, ingresoTotal] = await Promise.all([
-      prisma.prenda.count({ where: pWhere }),
-      prisma.prenda.count({ where: { ...pWhere, estadoVenta: 'DISPONIBLE' } }),
-      prisma.prenda.count({ where: { ...pWhere, estadoVenta: 'VENDIDO' } }),
-      prisma.prenda.count({ where: { ...pWhere, estadoVenta: 'RESERVADO' } }),
-      prisma.venta.count({ where: vWhere }),
-      prisma.venta.aggregate({ where: vWhere, _sum: { totalCobrado: true } }),
+    const [grupos, stock, totales, prendasVendidas, ventasDeHoy] = await Promise.all([
+      prisma.prenda.groupBy({ by: ['estadoVenta'], where: donde, _count: true }),
+      prisma.$queryRaw<{ valor: number | null }[]>`
+        SELECT SUM(COALESCE(NULLIF("rebaja", 0), "precio")) AS valor FROM "Prenda"
+        WHERE "empresaId" = ${empresaId} AND "estadoVenta" <> 'VENDIDO'
+        ${sucursalId ? Prisma.sql`AND "sucursalId" = ${sucursalId}` : Prisma.empty}`,
+      prisma.venta.aggregate({ where: donde, _count: true, _sum: { totalCobrado: true } }),
+      prisma.detalleVenta.count({ where: { venta: donde } }),
+      ventasService.listar({ ...donde, vendedorId: propias, fecha: rangoDeDias(hoy, hoy) }, 1, 200),
     ]);
 
+    const inventario = { DISPONIBLE: 0, RESERVADO: 0, VENDIDO: 0 };
+    for (const g of grupos) inventario[g.estadoVenta] = g._count;
+
     return {
-      totalPrendas, disponibles, vendidas, reservadas, totalVentas,
-      ingresoTotal: ingresoTotal._sum.totalCobrado || 0,
+      inventario: { ...inventario, total: inventario.DISPONIBLE + inventario.RESERVADO + inventario.VENDIDO, valor: redondear(stock[0]?.valor ?? 0) },
+      totales: { ingresos: redondear(totales._sum.totalCobrado ?? 0), ventas: totales._count, prendas: prendasVendidas },
+      hoy: { fecha: hoy, ...ventasDeHoy.resumen, ventas: ventasDeHoy.items },
     };
   },
 
-  // ── Planes disponibles ────────────────────────────────────────────────────────
-  async getPlanes() {
-    return prisma.planSuscripcion.findMany();
-  },
+  /** Ingresos, ventas y prendas por tramo, incluidos los tramos sin ventas. */
+  async series(empresaId: string, periodo: Periodo, sucursalId?: string) {
+    const { unidad, tramos } = PERIODOS[periodo];
+    const inicios = Array.from({ length: tramos }, (_, i) => inicioDeTramo(periodo, tramos - 1 - i));
 
-  // ── Plan actual de la empresa ─────────────────────────────────────────────────
-  async getPlanActual(empresaId: string) {
-    const empresa = await prisma.empresa.findUnique({
-      where: { id: empresaId },
-      include: { plan: true },
+    const filas = await prisma.$queryRaw<{ tramo: Date; ingresos: number; ventas: number; prendas: number }[]>`
+      SELECT date_trunc(${unidad}, v."fecha" - interval '4 hours') AS tramo,
+             SUM(v."totalCobrado") AS ingresos,
+             COUNT(*)::int AS ventas,
+             SUM((SELECT COUNT(*) FROM "DetalleVenta" d WHERE d."ventaId" = v."id"))::int AS prendas
+      FROM "Venta" v
+      WHERE v."empresaId" = ${empresaId} AND v."fecha" >= (${desdeBolivia(inicios[0])}::timestamptz AT TIME ZONE 'UTC')
+      ${sucursalId ? Prisma.sql`AND v."sucursalId" = ${sucursalId}` : Prisma.empty}
+      GROUP BY 1`;
+
+    const porTramo = new Map(filas.map((f) => [f.tramo.getTime(), f]));
+    return inicios.map((inicio) => {
+      const f = porTramo.get(inicio.getTime());
+      return { desde: inicio.toISOString().slice(0, 10), ingresos: redondear(f?.ingresos ?? 0), ventas: f?.ventas ?? 0, prendas: f?.prendas ?? 0 };
     });
-    if (!empresa) throw new Error('Empresa no encontrada');
-    return empresa.plan;
   },
 
-  // ── Verificar límites del plan ────────────────────────────────────────────────
-  async verificarLimitePlan(empresaId: string, tipo: string, cantidad = 1) {
-    const empresa = await prisma.empresa.findUnique({
-      where: { id: empresaId },
-      include: { plan: true },
-    });
-    if (!empresa) throw new Error('Empresa no encontrada');
-
-    const plan = empresa.plan;
-    let actual = 0;
-    let limite = -1; // -1 = ilimitado
-
-    switch (tipo) {
-      case 'sucursales':
-        actual = await prisma.sucursal.count({ where: { empresaId } });
-        limite = plan.limiteSucursal;
-        break;
-      case 'empleados':
-        actual = await prisma.usuario.count({ where: { empresaId } });
-        limite = plan.limiteEmpleados;
-        break;
-      case 'prendas':
-        actual = await prisma.prenda.count({ where: { empresaId } });
-        limite = plan.limitePrendas;
-        break;
-      default:
-        throw new Error(`Tipo desconocido: ${tipo}`);
-    }
-
-    const permitido = limite === -1 || actual + cantidad <= limite;
-    return {
-      permitido,
-      actual,
-      limite,
-      planNombre: plan.nombre,
-      mensaje: permitido
-        ? 'Dentro del límite'
-        : `Has alcanzado el límite de ${tipo} (${actual}/${limite}) en el plan ${plan.nombre}.`,
-    };
-  },
-
-  // ── Datos para reporte ────────────────────────────────────────────────────────
-  async getReporteData(empresaId: string, sucursalId?: string, desde?: Date, hasta?: Date) {
-    const pWhere: any = { empresaId };
-    const vWhere: any = { empresaId };
-
-    if (sucursalId) {
-      pWhere.sucursalId = sucursalId;
-      vWhere.sucursalId = sucursalId;
-    }
-    if (desde || hasta) {
-      vWhere.fecha = {};
-      if (desde) vWhere.fecha.gte = desde;
-      if (hasta) vWhere.fecha.lte = hasta;
-    }
-
-    const [prendas, ventas] = await Promise.all([
-      prisma.prenda.findMany({ where: pWhere }),
-      prisma.venta.findMany({
-        where: vWhere,
-        include: {
-          detallesPrendas: { include: { prenda: true } },
-          metodosDePago: true,
-          vendedor: { select: { nombreCompleto: true } },
-        },
-      }),
+  /** Todo lo que necesita un reporte imprimible de un periodo. */
+  async reporte(f: FiltrosVenta) {
+    const donde: Prisma.VentaWhereInput = { empresaId: f.empresaId, sucursalId: f.sucursalId, vendedorId: f.vendedorId, fecha: f.fecha };
+    const [empresa, sucursal, lista, porMetodo, grupos] = await Promise.all([
+      prisma.empresa.findUniqueOrThrow({ where: { id: f.empresaId }, select: { nombre: true } }),
+      f.sucursalId ? prisma.sucursal.findUnique({ where: { id: f.sucursalId }, select: { nombre: true } }) : null,
+      ventasService.listar(f, 1, 20_000),
+      prisma.pagoVenta.groupBy({ by: ['metodo'], where: { venta: donde }, _sum: { monto: true } }),
+      prisma.prenda.groupBy({ by: ['estadoVenta'], where: { empresaId: f.empresaId, sucursalId: f.sucursalId }, _count: true }),
     ]);
 
-    return { prendas, ventas };
-  },
+    const metodos = { EFECTIVO: 0, QR: 0, TARJETA: 0 };
+    for (const m of porMetodo) metodos[m.metodo] = redondear(m._sum.monto ?? 0);
+    const inventario = { DISPONIBLE: 0, RESERVADO: 0, VENDIDO: 0 };
+    for (const g of grupos) inventario[g.estadoVenta] = g._count;
 
-  // ── Importar prendas masivo ───────────────────────────────────────────────────
-  async importarPrendasMasivo(
-    prendas: Array<Record<string, any>>,
-    empresaId: string,
-    sucursalId?: string | null,
-  ) {
-    const data: any[] = prendas.map((p) => ({
-      ...p,
-      empresaId,
-      sucursalId: sucursalId ?? p.sucursalId,
-    }));
-
-    const created = await prisma.prenda.createMany({ data, skipDuplicates: true });
-    return { creadas: created.count };
+    return { empresa: empresa.nombre, sucursal: sucursal?.nombre ?? null, resumen: { ...lista.resumen, porMetodo: metodos }, ventas: lista.items, inventario };
   },
 };

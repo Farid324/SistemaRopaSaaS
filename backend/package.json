@@ -1,36 +1,57 @@
 {
-  "name": "backend",
+  "name": "clickmoda-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "dev": "nodemon server.ts",
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
+  "description": "API de ClickModa: Express 5, Prisma y PostgreSQL",
   "type": "commonjs",
+  "scripts": {
+    "dev": "tsx watch server.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/probar.mjs",
+    "db": "node scripts/db-local.mjs",
+    "db:push": "prisma db push && tsx prisma/seed.ts",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:demo": "tsx prisma/demo.ts",
+    "db:studio": "prisma studio"
+  },
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "cors": "^2.8.6",
-    "dotenv": "^17.3.1",
-    "express": "^5.2.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
     "google-auth-library": "^10.7.0",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.1.1",
-    "nodemailer": "^8.0.7"
+    "nodemailer": "^11.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/multer": "^2.1.0",
     "@types/node": "^25.5.0",
     "@types/nodemailer": "^8.0.0",
-    "nodemon": "^3.1.14",
+    "embedded-postgres": "^17.12.0-beta.19",
     "prisma": "^6.19.3",
-    "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.1",
+      "deepmerge-ts": "^8.0.3"
+    }
+  },
+  "allowScripts": {
+    "@embedded-postgres/darwin-arm64": true,
+    "@embedded-postgres/darwin-x64": true,
+    "@embedded-postgres/linux-arm64": true,
+    "@embedded-postgres/linux-x64": true,
+    "@embedded-postgres/windows-x64": true,
+    "@prisma/client": true,
+    "@prisma/engines": true,
+    "esbuild": true,
+    "prisma": true
   }
 }

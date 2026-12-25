@@ -1,26 +1,544 @@
 @import "tailwindcss";
 
+@custom-variant oscuro { @media screen { &:where([data-tema="oscuro"] *) { @slot; } } }
+@custom-variant hover { @media (hover: hover) and (pointer: fine) { &:hover { @slot; } } }
+@custom-variant tactil (@media (pointer: coarse));
+
+/* ═══════════════════ Tokens ═══════════════════
+   Todo sale de la cinta métrica del taller: amarillo de la cinta, negro
+   de la impresión, rojo de las decenas, y el blanco crema de una tela sin
+   teñir como mesa. De noche la mesa es negra. Los contrastes están comprobados. */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+
+  --fondo: #faf6ea;
+  --superficie: #ffffff;
+  --superficie-2: #f5f0e2;
+  --linea: #e3dbc7;
+  --control: #8a8271;
+  --tinta: #16130d;
+  --tinta-2: #5f5848;
+
+  --barra: #000000;
+  --barra-2: #262219;
+  --barra-linea: #4a4437;
+  --barra-tinta: #faf6ea;
+  --barra-tinta-2: #bdb5a3;
+
+  /* La cinta es la misma en los dos temas; solo su reverso se entibia de noche */
+  --cinta: #ffcf26;
+  --cinta-2: #f7bf00;
+  --cinta-reves: #ffffff;
+  --impresion: #000000;
+  --decena: #b3150b;
+  /* Igual que lo que la acompaña: papel, ojal de metal, tinta de sello, luz del lector */
+  --papel: #ffffff;
+  --ojal: #8a8271;
+  --sello: #0b5539;
+  --laser: #ff4436;
+  --velo: rgb(0 0 0 / 0.55);
+  --velo-foto: rgb(0 0 0 / 0.92);
+
+  --primario: var(--cinta);
+  --primario-suave: #fff3c4;
+  --sobre-primario: var(--impresion);
+  /* Lo que está elegido o encendido */
+  --marcado: #000000;
+  --sobre-marcado: #ffcf26;
+  --enlace: #16130d;
+  --foco-tema: #16130d;
+  --foco: var(--foco-tema); /* las superficies de color fijo ponen el suyo */
+
+  --exito: #0f6b47;
+  --exito-suave: #dff0e2;
+  --aviso: #7a4a00;
+  --aviso-suave: #fce9c4;
+  --peligro: #b3261c;
+  --peligro-2: #93190f;
+  --peligro-suave: #fbe3dc;
+  --sobre-peligro: #ffffff;
+  --info: #4b4435;
+  --info-suave: #efe8d6;
+
+  /* Gráficos: una sola serie va en tinta. El inventario se reparte en cinta (por vender), este rojo
+     (reservadas) y tinta (vendidas), que se distinguen también con daltonismo */
+  --reservada: #b3150b;
+  --sobre-reservada: #ffffff;
+  --rejilla: #ece6d6;
+
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.08), 0 14px 36px -10px rgb(0 0 0 / 0.26);
+
+  --salir: cubic-bezier(0.23, 1, 0.32, 1);
+  --cajon: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Resorte: se pasa un 2 % y vuelve, como una cinta que se acomoda */
+  --resorte: linear(0, 0.054, 0.177, 0.328, 0.48, 0.618, 0.734, 0.826, 0.896, 0.946, 0.98, 1.001, 1.013, 1.019, 1.02, 1.019, 1.016, 1.013, 1.01, 1.007, 1.005, 1.003, 1);
+  /* El mismo resorte, más suelto: para alfileres, etiquetas y cosas que cuelgan */
+  --resorte-vivo: linear(0, 0.047, 0.162, 0.314, 0.479, 0.637, 0.778, 0.893, 0.982, 1.044, 1.083, 1.102, 1.107, 1.1, 1.087, 1.07, 1.053, 1.036, 1.022, 1.01, 1.001, 0.994, 0.991, 0.989, 0.989, 0.989, 0.991, 0.993, 0.995, 0.996, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* Solo en pantalla: lo que se imprime sale siempre con la paleta clara */
+@media screen {
+  [data-tema="oscuro"] {
+    color-scheme: dark;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --fondo: #000000;
+    --superficie: #131210;
+    --superficie-2: #1f1d19;
+    --linea: #322f28;
+    --control: #8c8474;
+    --tinta: #faf6ea;
+    --tinta-2: #b9b19f;
+
+    --barra: #0e0d0b;
+    --barra-2: #26231c;
+    --barra-linea: #3d392f;
+    --barra-tinta-2: #b3ab99;
+
+    --cinta-reves: #faf6ea;
+
+    --primario-suave: #3a3210;
+    --marcado: #ffcf26;
+    --sobre-marcado: #000000;
+    --enlace: #faf6ea;
+    --foco-tema: #ffcf26;
+
+    --exito: #7edbab;
+    --exito-suave: #12362a;
+    --aviso: #f4c564;
+    --aviso-suave: #3b2f0c;
+    --peligro: #ff9f94;
+    --peligro-2: #ffb8af;
+    --peligro-suave: #471e1c;
+    --sobre-peligro: #3d0905;
+    --info: #dcd4c1;
+    --info-suave: #2b2820;
+
+    --reservada: #e5483b;
+    --sobre-reservada: #000000;
+    --rejilla: #2a2721;
+
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 44px -10px rgb(0 0 0 / 0.65);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-linea: var(--linea);
+  --color-control: var(--control);
+  --color-tinta: var(--tinta);
+  --color-tinta-2: var(--tinta-2);
+  --color-barra: var(--barra);
+  --color-barra-2: var(--barra-2);
+  --color-barra-linea: var(--barra-linea);
+  --color-barra-tinta: var(--barra-tinta);
+  --color-barra-tinta-2: var(--barra-tinta-2);
+  --color-cinta: var(--cinta);
+  --color-cinta-reves: var(--cinta-reves);
+  --color-impresion: var(--impresion);
+  --color-decena: var(--decena);
+  --color-papel: var(--papel);
+  --color-ojal: var(--ojal);
+  --color-sello: var(--sello);
+  --color-laser: var(--laser);
+  --color-primario: var(--primario);
+  --color-primario-suave: var(--primario-suave);
+  --color-sobre-primario: var(--sobre-primario);
+  --color-marcado: var(--marcado);
+  --color-sobre-marcado: var(--sobre-marcado);
+  --color-enlace: var(--enlace);
+  --color-foco: var(--foco);
+  --color-exito: var(--exito);
+  --color-exito-suave: var(--exito-suave);
+  --color-aviso: var(--aviso);
+  --color-aviso-suave: var(--aviso-suave);
+  --color-peligro: var(--peligro);
+  --color-peligro-2: var(--peligro-2);
+  --color-peligro-suave: var(--peligro-suave);
+  --color-sobre-peligro: var(--sobre-peligro);
+  --color-info: var(--info);
+  --color-info-suave: var(--info-suave);
+  --color-reservada: var(--reservada);
+  --color-sobre-reservada: var(--sobre-reservada);
+
+  --font-sans: var(--fuente-archivo), "Segoe UI", Helvetica, Arial, sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.05;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-control: 8px;
+  --radius-panel: 14px;
+  --radius-dialogo: 18px;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
+  --shadow-flotante: var(--sombra);
+  --drop-shadow-*: initial;
+  /* Negras puras: con color, dejan un halo cuando el fondo es negro */
+  --drop-shadow-etiqueta: 0 18px 24px rgb(0 0 0 / 0.24);
+  --drop-shadow-papel: 0 3px 7px rgb(0 0 0 / 0.17);
+
+  --ease-salir: var(--salir);
+  --ease-cajon: var(--cajon);
+  --ease-resorte: var(--resorte);
+  --ease-resorte-vivo: var(--resorte-vivo);
+}
+
+/* ═══════════════════ Base ═══════════════════ */
+
+@layer base {
+  html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--control) transparent;
+  }
+  @media (pointer: fine) { html { overscroll-behavior-y: none; } }
+  /* Altura a la que se posan los avisos: encima del menú de abajo y de las barras flotantes */
+  html { --menu-abajo: 0rem; --piso: calc(var(--menu-abajo) + 1.5rem); }
+  @media (width < 64rem) { html { --menu-abajo: calc(4rem + env(safe-area-inset-bottom, 0px)); --piso: calc(var(--menu-abajo) + 1rem); } }
+  html:has([data-flotante]:not(:disabled)) { --piso: calc(var(--menu-abajo) + 5.25rem); }
+  /* Con algo abierto encima, la página no se mueve. El relleno ocupa el lugar de la barra de desplazamiento */
+  html:has(dialog[open]) { overflow: hidden; padding-right: var(--ancho-barra, 0px); }
+  body {
+    overflow-x: clip;
+    min-height: 100dvh;
+    background: var(--fondo);
+    color: var(--tinta);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { text-wrap: balance; overflow-wrap: break-word; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--cinta); color: var(--impresion); }
+  :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+  [data-sobre-barra] { --foco: var(--barra-tinta); }
+  .menu, dialog { --foco: var(--foco-tema); }
+  button, a, label, summary, select, [role="button"], [role="tab"] { touch-action: manipulation; }
+  button, summary, [role="tab"] { user-select: none; -webkit-user-select: none; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  /* El control invisible se mueve con su etiqueta: así, al llegar con Tab, la página se desplaza hasta él */
+  label:has(> input.sr-only) { position: relative; }
+  input, textarea, select { caret-color: var(--foco); }
+  input::placeholder, textarea::placeholder { color: var(--tinta-2); opacity: 1; }
+  /* Con menos de 16px, iPhone acerca la pantalla al tocar un campo */
+  @media (pointer: coarse) { input:not([type="checkbox"], [type="radio"]), textarea, select { font-size: 1rem !important; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+      animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ═══════════════════ La cinta ═══════════════════ */
+
+@layer components {
+  /* Marcas de milímetro: chicas, medias cada 5 y largas cada 10.
+     --mm es la separación; --marca, el color. Se dibujan pegadas a un borde. */
+  .marcas {
+    --mm: 8px;
+    --marca: var(--impresion);
+    background:
+      repeating-linear-gradient(90deg, var(--marca) 0 1.5px, transparent 1.5px calc(var(--mm) * 10)) 0 100% / 100% 100% no-repeat,
+      repeating-linear-gradient(90deg, var(--marca) 0 1.5px, transparent 1.5px calc(var(--mm) * 5)) 0 100% / 100% 70% no-repeat,
+      repeating-linear-gradient(90deg, var(--marca) 0 1px, transparent 1px var(--mm)) 0 100% / 100% 45% no-repeat;
+  }
+  .marcas-v {
+    --mm: 8px;
+    --marca: var(--impresion);
+    background:
+      repeating-linear-gradient(180deg, var(--marca) 0 1.5px, transparent 1.5px calc(var(--mm) * 10)) 100% 0 / 100% 100% no-repeat,
+      repeating-linear-gradient(180deg, var(--marca) 0 1.5px, transparent 1.5px calc(var(--mm) * 5)) 100% 0 / 70% 100% no-repeat,
+      repeating-linear-gradient(180deg, var(--marca) 0 1px, transparent 1px var(--mm)) 100% 0 / 45% 100% no-repeat;
+  }
+
+  /* Botón principal: un trozo de cinta. Al acercarse, asoman las marcas. */
+  .boton-cinta { position: relative; isolation: isolate; overflow: clip; }
+  .boton-cinta::after {
+    content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 0.6em; transform: translateY(calc(100% + 1px));
+    --mm: 0.42em; --marca: color-mix(in srgb, var(--impresion) 75%, transparent);
+    background:
+      repeating-linear-gradient(90deg, var(--marca) 0 1.5px, transparent 1.5px calc(var(--mm) * 5)) 0 100% / 100% 100% no-repeat,
+      repeating-linear-gradient(90deg, var(--marca) 0 1px, transparent 1px var(--mm)) 0 100% / 100% 60% no-repeat;
+    transition: transform 260ms var(--salir);
+  }
+  .boton-cinta:active::after, .boton-cinta:focus-visible::after { transform: none; }
+  @media (hover: hover) and (pointer: fine) { .boton-cinta:hover::after { transform: none; } }
+
+  /* Ventana que se desliza sobre una cinta fija hasta lo elegido (menú, pestañas) */
+  .ventana { position: relative; }
+  .ventana-cinta {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background-color: var(--cinta); color: var(--impresion);
+    transition: clip-path 420ms var(--resorte);
+  }
+  .ventana[data-lista] .ventana-cinta { opacity: 1; }
+  .ventana:not([data-lista]) [data-elegido] { background: var(--cinta); color: var(--impresion); }
+
+  /* Se tira de la cinta hasta la medida */
+  .tira { clip-path: inset(0 var(--falta, 0%) 0 0); transition: clip-path 900ms var(--salir); }
+  @starting-style { .tira { clip-path: inset(0 100% 0 0); } }
+
+  /* Campo de rango invisible: lo que se ve y se mueve es la cinta que tiene debajo */
+  .tirador { appearance: none; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+  .tirador::-webkit-slider-runnable-track { height: 100%; }
+  .tirador::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 100%; }
+  .tirador::-moz-range-thumb { width: 1.75rem; height: 100%; border: 0; }
+
+  /* Contador mecánico: cada cifra es una rueda del 0 al 9 */
+  .rodante { display: inline-flex; font-variant-numeric: tabular-nums; }
+  .rodante-cifra { display: block; height: 1lh; overflow: clip; }
+  .rodante-cifra > span { display: block; transform: translateY(calc(var(--cifra) * -10%)); transition: transform 800ms var(--salir) calc(var(--turno) * 35ms); }
+  .rodante-cifra > span > span { display: block; height: 1lh; }
+  @starting-style { .rodante-cifra > span { transform: none; } }
+
+  /* Barras de un gráfico: salen de detrás de la cinta */
+  .barra { transform: translateY(var(--baja)); transition: transform 620ms var(--resorte) calc(var(--turno) * 16ms), background-color 120ms ease; }
+  @starting-style { .barra { transform: translateY(100%); } }
+
+  /* Alfileres: caen y se clavan */
+  .alfiler { transition: translate 620ms var(--resorte-vivo) calc(var(--turno) * 28ms), opacity 160ms ease calc(var(--turno) * 28ms); }
+  @starting-style { .alfiler { translate: -50% -3.5rem; opacity: 0; } }
+
+  /* Papel de comprobante: siempre blanco, con el borde cortado de la impresora */
+  .papel {
+    --tinta: #16130d; --tinta-2: #5f5848; --superficie: var(--papel); --superficie-2: #f3efe4; --linea: #ddd6c6; --control: #8a8271;
+    --peligro: #b3261c; --exito: #0f6b47; --enlace: #16130d; --foco: #16130d;
+    background: var(--papel); color: var(--tinta);
+    mask: conic-gradient(from -45deg at 50% 100%, #000 25%, #0000 0) 50% 100% / 10px 5px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 4.5px) no-repeat;
+  }
+  .papel:focus-visible { outline-offset: -7px; } /* por fuera lo recortaría la máscara */
+
+  /* Reemplazo de la cinta 3D: aparece solo si el equipo no puede dibujarla o tarda demasiado */
+  .cinta-plana { animation: asomar 300ms 1.8s backwards; }
+  [data-cinta="plana"] .cinta-plana { animation: none; }
+  [data-cinta="viva"] .cinta-plana { display: none; }
+
+  /* Cinta que sale del rollo al leer: 80 números de 5rem. Lo que falta desenrollar queda por encima, recortado */
+  .cinta-tirada { --largo: calc(80 * 5rem); position: sticky; top: calc(62svh - var(--largo)); height: var(--largo); margin-top: calc(var(--largo) * -1); }
+  /* El rollo gira lo mismo que baja la cinta: 4.25rem es la distancia del centro al medio de la cinta */
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .rollo { animation: desenrollar linear both; animation-timeline: scroll(root); animation-range: 0 300rem; }
+    }
+  }
+
+  /* Página que no existe: el último trozo de la cinta se corta y cae */
+  .cae { transform: translate(0.75em, 0.45em) rotate(17deg); animation: caer 900ms 450ms backwards; }
+  /* Error al cargar: dos puntas separadas que se buscan mientras se reintenta */
+  .cortada > * { transition: transform 700ms var(--resorte-vivo); }
+  .cortada > :first-child { transform: translateX(-0.75em) rotate(-3deg); transform-origin: 0 50%; }
+  .cortada > :last-child { transform: translateX(0.75em) rotate(4deg); transform-origin: 100% 50%; }
+  .cortada[data-juntas] > * { transform: none; }
+
+  .simbolo { transition: transform 700ms var(--resorte-vivo); }
+  @media (hover: hover) and (pointer: fine) { a:hover > span > .simbolo, a:hover > .simbolo { transform: rotate(-120deg); } }
+}
+
+/* ═══════════════════ Piezas de la interfaz ═══════════════════ */
+
+@layer components {
+  /* Titular: Archivo en su ancho máximo */
+  .titular { font-stretch: 125%; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+  /* Entra estirándose, como tela elástica */
+  .estira { --ancho-inicial: 62%; --junte-inicial: -0.05em; --escala-inicial: none; transform-origin: left; animation: estirar 520ms var(--resorte) backwards; }
+  /* En pantallas angostas el título comparte renglón con los botones: se estira sin ocupar otro ancho, para no moverlos */
+  @media (width < 64rem) { .estira { --ancho-inicial: 125%; --junte-inicial: -0.03em; --escala-inicial: scaleX(0.66); } }
+  .contenedor { width: 100%; max-width: 88rem; margin-inline: auto; padding-inline: 1.25rem; }
+  @media (width >= 48rem) { .contenedor { padding-inline: 2.5rem; } }
+
+  .panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radius-panel); }
+
+  /* Campos */
+  .campo {
+    width: 100%; min-height: 2.5rem; padding: 0.5rem 0.75rem; border-radius: var(--radius-control);
+    border: 1px solid var(--control); background: var(--superficie); color: var(--tinta); font-size: var(--text-base);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .campo:focus-visible { outline: 2px solid var(--foco); outline-offset: -1px; border-color: var(--foco); }
+  .campo[aria-invalid="true"] { border-color: var(--peligro); }
+  .campo[aria-invalid="true"]:focus-visible { outline-color: var(--peligro); }
+  .campo:disabled, .campo:read-only:not(select) { background: var(--superficie-2); color: var(--tinta-2); }
+  .campo:disabled { cursor: not-allowed; }
+  @media (hover: hover) and (pointer: fine) { .campo:hover:not(:disabled, :focus-visible, [aria-invalid="true"]) { border-color: var(--tinta-2); } }
+  @media (pointer: coarse) { .campo { min-height: 2.75rem; } }
+  select.campo {
+    appearance: none; padding-right: 2.25rem; text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, var(--tinta-2) 50%), linear-gradient(135deg, var(--tinta-2) 50%, transparent 50%);
+    background-position: right 1.05rem center, right 0.75rem center; background-size: 0.3rem 0.3rem; background-repeat: no-repeat;
+  }
+
+  /* Casillas y opciones a la vista. Las del navegador salen grises en el tema oscuro */
+  .casilla {
+    appearance: none; display: grid; place-items: center; flex: none; width: 1.125rem; height: 1.125rem; cursor: pointer;
+    border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--superficie); color: var(--sobre-marcado);
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  .casilla::before {
+    content: ""; width: 0.75rem; height: 0.75rem; background: currentcolor; clip-path: polygon(0 53%, 14% 39%, 37% 62%, 86% 12%, 100% 26%, 37% 90%);
+    opacity: 0; transform: scale(0.5); transition: opacity 80ms ease, transform 220ms var(--resorte);
+  }
+  .casilla:is(:checked, :indeterminate) { border-color: var(--marcado); background: var(--marcado); }
+  .casilla:is(:checked, :indeterminate)::before { opacity: 1; transform: none; }
+  .casilla:indeterminate::before { clip-path: inset(41% 8%); }
+  .casilla[type="radio"] { border-radius: 999px; }
+  .casilla[type="radio"]::before { width: 0.5rem; height: 0.5rem; border-radius: 999px; clip-path: none; }
+  .casilla[aria-invalid="true"] { border-color: var(--peligro); }
+  .casilla:disabled { cursor: not-allowed; opacity: 0.45; }
+  @media (hover: hover) and (pointer: fine) { .casilla:hover:not(:checked, :indeterminate, :disabled, [aria-invalid="true"]) { border-color: var(--tinta-2); } }
+  @media (forced-colors: active) { .casilla { appearance: auto; } .casilla::before { content: none; } }
+
+  /* Tablas de datos */
+  .tabla { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .tabla th { padding: 0.625rem 0.75rem; text-align: left; font-weight: 600; color: var(--tinta-2); white-space: nowrap; border-bottom: 1px solid var(--linea); }
+  .tabla td { padding: 0.5rem 0.75rem; vertical-align: middle; border-bottom: 1px solid var(--linea); }
+  .tabla tbody tr:last-child td { border-bottom: 0; }
+  .tabla :is(th, td):first-child { padding-left: 1.25rem; }
+  .tabla :is(th, td):last-child { padding-right: 1.25rem; }
+  .tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tabla tr[data-abre] { cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) { .tabla tr[data-abre]:hover { background: var(--superficie-2); } }
+  .tabla tr[data-elegida] { background: var(--primario-suave); }
+
+  .enlace { color: var(--enlace); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) { .enlace:hover { text-decoration-thickness: 2px; } }
+
+  /* Preguntas: se abren con altura animada donde el navegador lo permite */
+  .desplegable { interpolate-size: allow-keywords; }
+  .desplegable::details-content { height: 0; overflow: clip; transition: height 320ms var(--salir), content-visibility 320ms allow-discrete; }
+  .desplegable[open]::details-content { height: auto; }
+
+  /* Esqueleto de carga */
+  .hueso { border-radius: var(--radius-sm); background: var(--linea); animation: respirar 1.2s ease-in-out infinite alternate; }
+
+  /* ── Cajón lateral y diálogo centrado: <dialog> nativo ── */
+  dialog { color: var(--tinta); }
+  dialog::backdrop { background: var(--velo); opacity: 0; transition: opacity 180ms ease, overlay 180ms allow-discrete, display 180ms allow-discrete; }
+  dialog[open]::backdrop { opacity: 1; }
+  @starting-style { dialog[open]::backdrop { opacity: 0; } }
+
+  .cajon {
+    position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, var(--ancho-cajon, 30rem)); max-width: none; height: 100dvh; max-height: none;
+    padding: 0; border: 0; background: var(--superficie); transform: translateX(100%);
+    transition: transform 200ms var(--salir), overlay 200ms allow-discrete, display 200ms allow-discrete;
+  }
+  .cajon[open] { display: flex; flex-direction: column; transform: none; transition-duration: 380ms; transition-timing-function: var(--cajon); }
+  @starting-style { .cajon[open] { transform: translateX(100%); } }
+  /* El borde por el que se tira del cajón es cinta */
+  .cajon-borde { position: absolute; inset: 0 auto 0 0; width: 12px; background-color: var(--cinta); }
+  @media (width < 40rem) {
+    .cajon { inset: auto 0 0 0; width: 100%; height: auto; max-height: 94dvh; border-radius: var(--radius-dialogo) var(--radius-dialogo) 0 0; transform: translateY(100%); }
+    @starting-style { .cajon[open] { transform: translateY(100%); } }
+    .cajon-borde { display: none; }
+  }
+
+  .dialogo {
+    margin: auto; width: min(100% - 2rem, 27rem); padding: 1.5rem; border: 1px solid transparent; border-radius: var(--radius-dialogo);
+    background: var(--superficie); box-shadow: var(--sombra); opacity: 0; transform: scale(0.96);
+    transition: opacity 140ms ease, transform 140ms var(--salir), overlay 140ms allow-discrete, display 140ms allow-discrete;
+  }
+  [data-tema="oscuro"] :is(.dialogo, .menu) { border-color: var(--linea); } /* de noche la sombra no se ve */
+  .dialogo[open] { opacity: 1; transform: none; transition-duration: 160ms, 360ms; transition-timing-function: ease, var(--resorte); }
+  @starting-style { .dialogo[open] { opacity: 0; transform: scale(0.94); } }
+
+  /* Foto entera, sobre toda la pantalla */
+  .visor { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 1rem; border: 0; background: transparent; }
+  .visor[open] { display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); }
+  .visor::backdrop { background: var(--velo-foto); }
+
+  /* Menú desplegable: popover nativo, crece desde su botón */
+  .menu {
+    position: fixed; inset: auto; margin: 0; min-width: 12rem; padding: 0.375rem; border: 1px solid transparent; border-radius: var(--radius-panel);
+    background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra); opacity: 0; transform: scale(0.96);
+    transition: opacity 100ms ease, transform 100ms var(--salir), overlay 100ms allow-discrete, display 100ms allow-discrete;
+  }
+  .menu:popover-open { opacity: 1; transform: none; transition-duration: 120ms, 240ms; transition-timing-function: ease, var(--resorte); }
+  @starting-style { .menu:popover-open { opacity: 0; transform: scale(0.94); } }
+}
+
+/* Línea del lector: va y viene sobre la imagen de la cámara */
+.laser { background: var(--laser); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--laser) 70%, transparent); animation: barrer 1.7s ease-in-out infinite alternate; }
+@keyframes barrer { from { translate: 0 -4.5rem; } to { translate: 0 4.5rem; } }
+@keyframes respirar { to { opacity: 0.45; } }
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes desenrollar { to { transform: rotate(calc(-1rad * 300 / 4.25)); } }
+@keyframes caer {
+  from { transform: none; animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+  55% { transform: translate(0.82em, 0.66em) rotate(27deg); animation-timing-function: var(--salir); }
+  to { transform: translate(0.75em, 0.45em) rotate(17deg); }
+}
+@keyframes estirar { from { font-stretch: var(--ancho-inicial); letter-spacing: var(--junte-inicial); transform: var(--escala-inicial); } }
+@keyframes sellar { from { opacity: 0; transform: scale(2.2); } }
+@keyframes destello { from { background-color: var(--cinta); } }
+@keyframes asomar { from { opacity: 0; transform: translateY(10px); } }
+
+/* ═══════════════════ Cambios de página ═══════════════════ */
+
+::view-transition { pointer-events: none; }
+
+/* Tema: el nuevo se abre en círculo desde el botón (la animación la pone components/ui/tema.tsx) */
+[data-cambia-tema]::view-transition-old(root), [data-cambia-tema]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* Entre secciones del panel: el contenido sigue la dirección en que se movió la cinta del menú */
+::view-transition-old(.seccion) { animation: 110ms ease-out both irse; }
+::view-transition-new(.seccion-abajo) { animation: 200ms ease-out 70ms both llegar, 420ms var(--resorte) 70ms both desde-abajo; }
+::view-transition-new(.seccion-arriba) { animation: 200ms ease-out 70ms both llegar, 420ms var(--resorte) 70ms both desde-arriba; }
+@keyframes irse { to { opacity: 0; } }
+@keyframes llegar { from { opacity: 0; } }
+@keyframes desde-abajo { from { transform: translateY(28px); } }
+@keyframes desde-arriba { from { transform: translateY(-28px); } }
+
+/* Al entrar, el fondo de la pantalla de acceso se encoge hasta ser el menú */
+::view-transition-group(.barra) { animation-duration: 620ms; animation-timing-function: var(--cajon); }
+::view-transition-old(.barra), ::view-transition-new(.barra) { height: 100%; width: 100%; object-fit: cover; object-position: left top; }
+
+/* Una prenda que pasa de la lista a su ficha: es la misma foto, crece */
+::view-transition-group(.prenda) { animation-duration: 480ms; animation-timing-function: var(--cajon); }
+::view-transition-old(.prenda):only-child { animation: 80ms ease-out both irse; } /* las demás se apartan enseguida */
+
+/* La foto de la ficha crece hasta verse entera */
+::view-transition-group(foto-entera) { animation-duration: 420ms; animation-timing-function: var(--cajon); }
+::view-transition-old(foto-entera), ::view-transition-new(foto-entera) { height: 100%; width: 100%; object-fit: cover; }
+
+/* Al filtrar el catálogo, cada prenda viaja a su nuevo lugar */
+::view-transition-group(.carta), ::view-transition-group(.carta-entra) { animation-duration: 480ms; animation-timing-function: var(--cajon); }
+::view-transition-old(.carta-sale) { animation: 170ms ease-out both irse, 170ms var(--salir) both encoger; }
+::view-transition-new(.carta-entra) { animation: 240ms ease-out 130ms both llegar, 480ms var(--resorte) 130ms both crecer; }
+@keyframes encoger { to { transform: scale(0.94); } }
+@keyframes crecer { from { transform: scale(0.94) translateY(18px); } }
+
+/* ═══════════════════ Impresión ═══════════════════ */
+
+.hoja { display: none; }
+@media print {
+  .no-imprimir { display: none !important; }
+  body:has(> .hoja) > :not(.hoja) { display: none !important; }
+  .hoja { display: block; color: #000; }
+  /* Una impresora térmica solo tiene negro: los grises saldrían punteados */
+  .hoja .papel { color: #000; background: none; mask: none; }
+  .hoja .papel * { opacity: 1; }
+  html, body { background: #fff; }
 }

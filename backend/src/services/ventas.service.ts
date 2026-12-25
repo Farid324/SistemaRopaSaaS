@@ -1,100 +1,102 @@
 // backend/src/services/ventas.service.ts
 
+import { MetodoPago, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { MetodoPago } from '@prisma/client';
+import { ApiError } from '../shared/errores';
+import { redondear } from '../shared/esquemas';
+import { precioFinal } from '../shared/helpers';
 
-interface ListFilters {
-  empresaId?: string;
+export interface FiltrosVenta {
+  empresaId: string;
   sucursalId?: string;
   vendedorId?: string;
+  metodo?: MetodoPago;
+  buscar?: string;
+  fecha?: { gte?: Date; lt?: Date };
 }
 
-interface CrearVentaData {
-  empresaId: string;
-  sucursalId: string;
-  vendedorId: string;
-  prendaIds: string[];
-  metodosPago?: { metodo: MetodoPago; monto: number }[];
+const COMPLETA = {
+  vendedor: { select: { nombreCompleto: true, rol: true } },
+  sucursal: { select: { nombre: true, direccion: true } },
+  detallesPrendas: {
+    select: {
+      id: true, precioVendido: true,
+      prenda: { select: { id: true, codigo: true, marca: true, tipo: true, talla: true, detalles: true, foto: true, precio: true } },
+    },
+  },
+  metodosDePago: { select: { metodo: true, monto: true } },
+} satisfies Prisma.VentaInclude;
+
+function donde(f: FiltrosVenta): Prisma.VentaWhereInput {
+  const contiene = f.buscar ? { contains: f.buscar, mode: 'insensitive' as const } : undefined;
+  return {
+    empresaId: f.empresaId,
+    sucursalId: f.sucursalId,
+    vendedorId: f.vendedorId,
+    fecha: f.fecha,
+    metodosDePago: f.metodo ? { some: { metodo: f.metodo } } : undefined,
+    OR: contiene
+      ? [
+          { id: { startsWith: f.buscar!.toLowerCase() } }, // el número de venta son los primeros 8 caracteres
+          { vendedor: { nombreCompleto: contiene } },
+          { detallesPrendas: { some: { prenda: { OR: [{ codigo: contiene }, { marca: contiene }, { tipo: contiene }] } } } },
+        ]
+      : undefined,
+  };
 }
 
 export const ventasService = {
-  async list(filters: ListFilters) {
-    const where: any = {};
-    if (filters.empresaId) where.empresaId = filters.empresaId;
-    if (filters.sucursalId) where.sucursalId = filters.sucursalId;
-    if (filters.vendedorId) where.vendedorId = filters.vendedorId;
-
-    return prisma.venta.findMany({
-      where,
-      include: {
-        vendedor: { select: { nombreCompleto: true, rol: true } },
-        sucursal: { select: { nombre: true } },
-        detallesPrendas: {
-          include: {
-            prenda: {
-              select: {
-                id: true, codigo: true, marca: true, tipo: true,
-                foto: true, precio: true, rebaja: true, detalles: true,
-              },
-            },
-          },
-        },
-        metodosDePago: true,
-      },
-      orderBy: { fecha: 'desc' },
-    });
+  async listar(f: FiltrosVenta, pagina: number, porPagina: number) {
+    const where = donde(f);
+    const [items, suma, prendas] = await Promise.all([
+      prisma.venta.findMany({ where, include: COMPLETA, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], skip: (pagina - 1) * porPagina, take: porPagina }),
+      prisma.venta.aggregate({ where, _count: true, _sum: { totalCobrado: true } }),
+      prisma.detalleVenta.count({ where: { venta: where } }),
+    ]);
+    return {
+      items, total: suma._count, pagina, porPagina,
+      resumen: { transacciones: suma._count, ingresos: redondear(suma._sum.totalCobrado ?? 0), prendas },
+    };
   },
 
-  async crear(data: CrearVentaData) {
-    const prendas = await prisma.prenda.findMany({
-      where: { id: { in: data.prendaIds }, estadoVenta: 'DISPONIBLE', empresaId: data.empresaId },
-    });
-
-    if (prendas.length !== data.prendaIds.length) {
-      throw new Error('Algunas prendas no están disponibles');
-    }
-
-    const totalCobrado = prendas.reduce((sum, p) => sum + (p.rebaja || p.precio), 0);
-
-    if (data.metodosPago && data.metodosPago.length > 0) {
-      const totalPagos = data.metodosPago.reduce((sum, mp) => sum + mp.monto, 0);
-      if (Math.abs(totalPagos - totalCobrado) > 0.01) {
-        throw new Error(`Los pagos (Bs ${totalPagos}) no coinciden con el total (Bs ${totalCobrado})`);
-      }
-    }
+  async crear(d: {
+    empresaId: string; sucursalId: string; vendedorId: string; prendaIds: string[]; metodosPago: { metodo: MetodoPago; monto: number }[];
+  }) {
+    const ids = [...new Set(d.prendaIds)];
 
     return prisma.$transaction(async (tx) => {
-      const nuevaVenta = await tx.venta.create({
-        data: {
-          totalCobrado,
-          empresaId: data.empresaId,
-          sucursalId: data.sucursalId,
-          vendedorId: data.vendedorId,
-          detallesPrendas: {
-            create: prendas.map((p) => ({
-              prendaId: p.id,
-              precioVendido: p.rebaja || p.precio,
-            })),
-          },
-          metodosDePago: {
-            create: data.metodosPago && data.metodosPago.length > 0
-              ? data.metodosPago.map((mp) => ({ metodo: mp.metodo, monto: mp.monto }))
-              : [{ metodo: 'EFECTIVO' as MetodoPago, monto: totalCobrado }],
-          },
-        },
-        include: {
-          detallesPrendas: { include: { prenda: true } },
-          metodosDePago: true,
-          vendedor: { select: { nombreCompleto: true } },
-        },
-      });
-
-      await tx.prenda.updateMany({
-        where: { id: { in: data.prendaIds } },
+      // Primero se apartan las prendas. Si otra caja vendió alguna un instante antes,
+      // este update no la cuenta y la venta entera se cancela: nadie vende dos veces lo mismo.
+      const { count } = await tx.prenda.updateMany({
+        where: { id: { in: ids }, empresaId: d.empresaId, estadoVenta: { in: ['DISPONIBLE', 'RESERVADO'] } },
         data: { estadoVenta: 'VENDIDO' },
       });
+      const prendas = await tx.prenda.findMany({ where: { id: { in: ids }, empresaId: d.empresaId } });
 
-      return nuevaVenta;
+      if (count !== ids.length) {
+        const conVenta = new Set((await tx.detalleVenta.findMany({ where: { prendaId: { in: ids } }, select: { prendaId: true } })).map((x) => x.prendaId));
+        const vendidas = prendas.filter((p) => conVenta.has(p.id));
+        const nombres = vendidas.map((p) => `${p.tipo} ${p.codigo}`).join(', ');
+        throw new ApiError(409, nombres ? `Ya se vendió: ${nombres}. Quítala de la venta para continuar.` : 'Alguna prenda ya no está disponible.', {
+          codigo: 'PRENDA_VENDIDA', prendaIds: vendidas.map((p) => p.id),
+        });
+      }
+
+      const total = redondear(prendas.reduce((s, p) => s + precioFinal(p), 0));
+      const pagos = d.metodosPago.length ? d.metodosPago : [{ metodo: 'EFECTIVO' as MetodoPago, monto: total }];
+      const pagado = redondear(pagos.reduce((s, p) => s + p.monto, 0));
+      if (pagado !== total) {
+        throw new ApiError(409, `Los pagos suman Bs ${pagado} y el total es Bs ${total}. Revisa los precios y vuelve a cobrar.`, { codigo: 'PAGO_NO_CUADRA', total });
+      }
+
+      return tx.venta.create({
+        data: {
+          totalCobrado: total, empresaId: d.empresaId, sucursalId: d.sucursalId, vendedorId: d.vendedorId,
+          detallesPrendas: { create: prendas.map((p) => ({ prendaId: p.id, precioVendido: precioFinal(p) })) },
+          metodosDePago: { create: pagos },
+        },
+        include: COMPLETA,
+      });
     });
   },
 };

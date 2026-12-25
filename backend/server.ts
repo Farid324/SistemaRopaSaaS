@@ -1,25 +1,19 @@
 // backend/server.ts
 
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import routes from './src/routes';
+import { env } from './src/config/env';
+import { crearApp } from './src/app';
+import { revisarVencimientos } from './src/services/avisos.service';
 
-dotenv.config();
+const HORA = 60 * 60 * 1000;
 
-const app = express();
-const PORT = process.env.PORT || 4000;
+crearApp().listen(env.puerto, (error?: Error) => {
+  if (error) {
+    console.error(`No se pudo abrir el puerto ${env.puerto}:`, error.message);
+    process.exit(1);
+  }
+  console.log(`API lista en http://localhost:${env.puerto}`);
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
-
-app.use('/api', routes);
-
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+  const avisar = () => revisarVencimientos().catch((e) => console.error('Avisos de vencimiento:', e));
+  void avisar();
+  setInterval(avisar, HORA);
 });

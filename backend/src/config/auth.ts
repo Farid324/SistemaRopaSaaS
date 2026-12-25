@@ -1,33 +1,63 @@
 // backend/src/config/auth.ts
 
-import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { promisify } from 'util';
+import jwt from 'jsonwebtoken';
+import { env } from './env';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'boutique-app-secret-key-2025';
-const JWT_EXPIRES_IN = '7d';
+// ═══════════════════ Sesión ═══════════════════
 
 export interface TokenPayload {
   userId: string;
-  empresaId: string | null;
-  rol: string;
-  sucursalId?: string;
+  /** Versión de sesión del usuario: si cambia su contraseña, los tokens viejos dejan de servir. */
+  v: number;
 }
 
-export function generateToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+export const DIAS_SESION = 30;
+
+export function generateToken(payload: TokenPayload, recordar: boolean): string {
+  return jwt.sign(payload, env.jwtSecret, { expiresIn: recordar ? `${DIAS_SESION}d` : '12h' });
 }
 
 export function verifyToken(token: string): TokenPayload {
-  return jwt.verify(token, JWT_SECRET) as TokenPayload;
+  return jwt.verify(token, env.jwtSecret) as TokenPayload;
 }
 
-// ── Hash de contraseñas (sin bcrypt, usando crypto nativo) ──
-const SALT = 'boutique-salt-2025';
+// ═══════════════════ Contraseñas ═══════════════════
+// Formato guardado: scrypt$<sal>$<hash>, con una sal distinta por persona.
 
-export function hashPassword(plain: string): string {
-  return crypto.createHmac('sha256', SALT).update(plain).digest('hex');
+const scrypt = promisify(crypto.scrypt) as (clave: string, sal: Buffer, largo: number) => Promise<Buffer>;
+
+export async function hashPassword(plain: string): Promise<string> {
+  const sal = crypto.randomBytes(16);
+  const hash = await scrypt(plain, sal, 32);
+  return `scrypt$${sal.toString('hex')}$${hash.toString('hex')}`;
 }
 
-export function comparePassword(plain: string, hashed: string): boolean {
-  return hashPassword(plain) === hashed;
+/** Hash que usaba la primera versión del sistema. Solo se usa para reconocer cuentas antiguas. */
+function hashAntiguo(plain: string): string {
+  return crypto.createHmac('sha256', 'boutique-salt-2025').update(plain).digest('hex');
+}
+
+export function esHashAntiguo(hashed: string): boolean {
+  return !hashed.startsWith('scrypt$');
+}
+
+export async function comparePassword(plain: string, hashed: string): Promise<boolean> {
+  if (esHashAntiguo(hashed)) return iguales(hashAntiguo(plain), hashed);
+  const [, sal, hash] = hashed.split('$');
+  const calculado = await scrypt(plain, Buffer.from(sal, 'hex'), 32);
+  return iguales(calculado.toString('hex'), hash);
+}
+
+/** Compara en tiempo constante, para no filtrar información por la demora. */
+export function iguales(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** PIN de 6 dígitos para verificar correos y recuperar contraseñas. */
+export function generarPin(): string {
+  return crypto.randomInt(100000, 1000000).toString();
 }
