@@ -25,7 +25,7 @@ enum EstadoGeneral {
   ACTIVO
   BLOQUEADO
   CERRADO
-  PENDIENTE
+  PENDIENTE // de cuando las tiendas esperaban aprobación: seed.ts lo pasa a ACTIVO
 }
 
 enum MetodoPago {
@@ -46,10 +46,28 @@ enum EstadoPrenda {
   USADO
 }
 
+enum ParaQuien {
+  MUJER
+  HOMBRE
+  UNISEX
+  NINA
+  NINO
+  BEBE
+}
+
 enum EstadoVenta {
   DISPONIBLE
   VENDIDO
   RESERVADO
+}
+
+// En qué va el cobro de una tienda. Si está al día, en gracia o en pausa se calcula
+// con la fecha de hoy: src/shared/suscripcion.ts
+enum Cobro {
+  PRUEBA // días gratis al empezar
+  PAGADO
+  CORTESIA // gratis y sin vencimiento: la da el Super Admin
+  SIN_ACTIVAR // nació sin días gratis y espera su primer pago
 }
 
 // ═══════════════════ TABLAS ═══════════════════
@@ -58,36 +76,71 @@ model PlanSuscripcion {
   id                 String    @id @default(uuid())
   nombre             String // Semilla, Crecimiento, Corporativo
   precioBsMensual    Float     @default(0)
-  precioBsTrimestral Float? // solo Crecimiento
+  precioBsTrimestral Float?
   precioBsAnual      Float?
-  limitePrendas      Int
-  limiteSucursal     Int
-  limiteEmpleados    Int       @default(2)
-  accesoWeb          Boolean   @default(false) // Semilla = false
+  rebajaPct          Int       @default(0) // % que se descuenta de todos sus precios. 0 = sin rebaja
+  rebajaHasta        DateTime? @db.Date // último día de la rebaja. Vacío = hasta que se quite
+  limitePrendas      Int // sin contar las vendidas
+  limiteSucursal     Int // 999 = sin límite
+  limiteEmpleados    Int       @default(2) // 999 = sin límite
+  accesoWeb          Boolean   @default(false)
+  novedad            String? // lo nuevo del plan, en una línea: "Ahora 5.000 prendas, antes 3.000"
+  visible            Boolean   @default(true) // se ofrece en la portada y en Suscripción
   empresas           Empresa[]
 }
 
 model Empresa {
-  id            String   @id @default(uuid())
+  id            String        @id @default(uuid())
   nombre        String
+  enlace        String? // dirección de su página: /tiendas/boutique-alameda. No se repite: enlaceLibre()
   fechaRegistro DateTime      @default(now())
-  estado        EstadoGeneral @default(PENDIENTE)
+  estado        EstadoGeneral @default(ACTIVO) // BLOQUEADO si el Super Admin la suspendió
 
-  planId String
-  plan   PlanSuscripcion @relation(fields: [planId], references: [id])
+  planId    String
+  plan      PlanSuscripcion @relation(fields: [planId], references: [id])
+  cobro     Cobro? // vacío: tienda de antes de que hubiera cobro; seed.ts la pone al día
+  venceEl   DateTime?       @db.Date // último día gratis o pagado, incluido
+  avisadaEl DateTime?       @db.Date // último día en que se le avisó que vence
 
   sucursales Sucursal[]
   usuarios   Usuario[]
   prendas    Prenda[]
   ventas     Venta[]
+  gastos     Gasto[]
+  pagos      PagoPlan[]
+
+  @@index([enlace])
+}
+
+// ── Pagos de los planes ──
+// Los registra el Super Admin cuando comprueba que el dinero llegó.
+model PagoPlan {
+  id            String   @id @default(uuid())
+  fecha         DateTime @default(now())
+  empresaId     String? // vacío si la tienda se dio de baja: el pago queda para las cuentas
+  empresa       Empresa? @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  tienda        String // los nombres de ese día: la tienda y el plan pueden cambiar después
+  plan          String
+  meses         Int
+  monto         Float
+  nota          String?
+  desde         DateTime @db.Date
+  hasta         DateTime @db.Date
+  registradoPor String
+  antes         Json // plan, cobro y vencimiento que tenía la tienda, por si el pago se anula
+
+  @@index([empresaId, fecha])
+  @@index([fecha])
 }
 
 model Sucursal {
   id                 String        @id @default(uuid())
   nombre             String
+  ciudad             String?
   direccion          String?
   detalles           String?
   horarios           String?       @default("08:00 - 20:00")
+  telefono           String? // WhatsApp de la sucursal; se muestra en las prendas publicadas
   maxAdministradores Int           @default(2)
   estado             EstadoGeneral @default(ACTIVO)
 
@@ -97,6 +150,8 @@ model Sucursal {
   usuarios Usuario[]
   prendas  Prenda[]
   ventas   Venta[]
+  cambios  CambioCaja[]
+  gastos   Gasto[]
 }
 
 model Usuario {
@@ -115,6 +170,8 @@ model Usuario {
   permisoEditarPrendas Boolean       @default(false) // Solo relevante para EMPLEADO
   resetPin             String?
   resetPinExpires      DateTime?
+  sesionVersion        Int           @default(0) // Sube al cambiar la contraseña: cierra las demás sesiones
+  pruebaUsada          Boolean       @default(false) // Ya tuvo sus días gratis: si abre otra tienda, nace sin activar
 
   // ── Verificación de correo (Clientes web) ──
   emailVerificado        Boolean   @default(false)
@@ -128,10 +185,29 @@ model Usuario {
   sucursalId String?
   sucursal   Sucursal? @relation(fields: [sucursalId], references: [id])
 
-  ventasRealizadas Venta[] @relation("Vendedor")
+  ventasRealizadas Venta[]    @relation("Vendedor")
+  gastos           Gasto[]
+  traslados        Traslado[]
 
   @@unique([ci, empresaId])
   @@unique([correo, empresaId])
+  @@index([correo])
+}
+
+// ── Cambios de sucursal ──
+// Por dónde pasó cada persona. Sus ventas no se mueven con ella: cada venta guarda la sucursal en que se hizo.
+model Traslado {
+  id        String   @id @default(uuid())
+  fecha     DateTime @default(now())
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  deId      String? // vacío si no tenía sucursal
+  de        String? // los nombres de ese día: la sucursal puede cambiar de nombre o eliminarse
+  aId       String
+  a         String
+  movidoPor String
+
+  @@index([usuarioId, fecha])
 }
 
 model Prenda {
@@ -140,13 +216,21 @@ model Prenda {
   tipoCodigo   TipoCodigo   @default(MANUAL)
   marca        String?
   tipo         String // Blusa, Pantalón, Vestido, etc.
+  para         ParaQuien?
+  color        String? // uno de COLORES, en src/shared/ropa.ts
+  talla        String?
   detalles     String?
   estado       EstadoPrenda @default(NUEVO)
   foto         String?
   precio       Float
   rebaja       Float?
+  precioFinal  Float        @default(0) // la rebaja, si tiene, o el precio: por él se ordena y se filtra
   estadoVenta  EstadoVenta  @default(DISPONIBLE)
   publicadoWeb Boolean      @default(false)
+  busqueda     String? // con qué palabras se la encuentra: textoDeBusqueda(), en src/shared/ropa.ts
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @default(now()) @updatedAt
 
   empresaId  String
   empresa    Empresa  @relation(fields: [empresaId], references: [id])
@@ -156,6 +240,9 @@ model Prenda {
   detallesVenta DetalleVenta[]
 
   @@unique([codigo, empresaId])
+  @@index([empresaId, estadoVenta])
+  @@index([sucursalId])
+  @@index([publicadoWeb, estadoVenta])
 }
 
 model Venta {
@@ -172,15 +259,24 @@ model Venta {
 
   detallesPrendas DetalleVenta[]
   metodosDePago   PagoVenta[]
+
+  @@index([empresaId, fecha])
+  @@index([sucursalId, fecha])
+  @@index([vendedorId])
 }
 
 model DetalleVenta {
-  id            String @id @default(uuid())
+  id            String  @id @default(uuid())
   ventaId       String
-  venta         Venta  @relation(fields: [ventaId], references: [id])
+  venta         Venta   @relation(fields: [ventaId], references: [id])
   prendaId      String
-  prenda        Prenda @relation(fields: [prendaId], references: [id])
-  precioVendido Float
+  prenda        Prenda  @relation(fields: [prendaId], references: [id])
+  precioVendido Float // lo que pagó el cliente, ya sin la rebaja del mostrador
+  rebaja        Float   @default(0) // Bs que se le bajaron al venderla, por una falla o por regateo
+  motivoRebaja  String? // solo lo ve la tienda, no sale en el comprobante
+
+  @@index([ventaId])
+  @@index([prendaId])
 }
 
 model PagoVenta {
@@ -189,6 +285,50 @@ model PagoVenta {
   venta   Venta      @relation(fields: [ventaId], references: [id])
   metodo  MetodoPago
   monto   Float
+
+  @@index([ventaId])
+}
+
+// ── Caja ──
+// El cambio que se deja para dar vuelto. Vale desde `dia` hasta que se ponga otro: no hay que escribirlo cada mañana.
+model CambioCaja {
+  id         String   @id @default(uuid())
+  dia        DateTime @db.Date
+  monto      Float
+  sucursalId String
+  sucursal   Sucursal @relation(fields: [sucursalId], references: [id], onDelete: Cascade)
+
+  @@unique([sucursalId, dia])
+}
+
+// Lo que se saca de la caja: el almuerzo, un refresco, bolsas.
+model Gasto {
+  id       String   @id @default(uuid())
+  dia      DateTime @db.Date // de la caja de qué día salió
+  creadoEn DateTime @default(now()) // cuándo se anotó
+  monto    Float
+  motivo   String
+  factura  String? // número de factura o recibo, para la tienda que lleva contabilidad
+
+  empresaId  String
+  empresa    Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  sucursalId String
+  sucursal   Sucursal @relation(fields: [sucursalId], references: [id], onDelete: Cascade)
+  usuarioId  String
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, dia])
+  @@index([sucursalId, dia])
+}
+
+// ── Fotos (prendas, perfil, QR de cobro) ──
+// Llegan ya comprimidas desde el navegador y se sirven en /api/fotos/:id.
+// Los demás modelos guardan solo esa ruta, así los listados siguen siendo livianos.
+model Foto {
+  id       String   @id @default(uuid())
+  tipo     String // image/webp, image/jpeg o image/png
+  datos    Bytes
+  creadoEn DateTime @default(now())
 }
 
 // ── Configuración Global del Sistema (Super Admin) ──
@@ -196,4 +336,3 @@ model Configuracion {
   clave String @id
   valor String @db.Text
 }
-

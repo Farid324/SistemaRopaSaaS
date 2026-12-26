@@ -1,35 +1,41 @@
 // backend/src/routes/index.ts
 
 import { Router } from 'express';
-
-// Rutas Web (B2C)
-import authWebRoutes from './web/auth.web.routes';
-import prendasWebRoutes from './web/prendas.web.routes';
-import superAdminRoutes from './web/superadmin.routes';
-import configRoutes from './web/config.routes';
-
-// Rutas Móvil (B2B)
-import authMovilRoutes from './movil/auth.movil.routes';
-import dashboardMovilRoutes from './movil/dashboard.movil.routes';
-import sucursalesMovilRoutes from './movil/sucursales.movil.routes';
-import usuariosMovilRoutes from './movil/usuarios.movil.routes';
-import ventasMovilRoutes from './movil/ventas.movil.routes';
-import prendasMovilRoutes from './movil/prendas.movil.routes';
+import { fotosController } from '../controllers/fotos.controller';
+import { authMiddleware } from '../shared/middlewares/authMiddleware';
+import { soloPersonal, superAdmin, tiendaAlDia } from '../shared/middlewares/roleMiddleware';
+import cajaRoutes from './panel/caja.routes';
+import dashboardRoutes from './panel/dashboard.routes';
+import prendasRoutes from './panel/prendas.routes';
+import sucursalesRoutes from './panel/sucursales.routes';
+import suscripcionRoutes from './panel/suscripcion.routes';
+import usuariosRoutes from './panel/usuarios.routes';
+import ventasRoutes from './panel/ventas.routes';
+import sesionRoutes from './sesion.routes';
+import superAdminRoutes from './superadmin.routes';
+import tiendaRoutes from './tienda.routes';
 
 const router = Router();
 
-// ════════════ RUTAS WEB (CLIENTES) ════════════
-router.use('/web/auth', authWebRoutes);
-router.use('/web/prendas', prendasWebRoutes);
-router.use('/web/superadmin', superAdminRoutes);
-router.use('/web/config', configRoutes);
+// ════════════ Público ════════════
+router.use('/sesion', sesionRoutes); // entrar, crear cuenta, crear negocio, recuperar contraseña
+router.use('/tienda', tiendaRoutes); // catálogo y planes
+router.get('/fotos/:id', fotosController.ver);
 
-// ════════════ RUTAS MÓVIL (OWNERS/EMPLEADOS) ════════════
-router.use('/movil/auth', authMovilRoutes);
-router.use('/movil/dashboard', dashboardMovilRoutes);
-router.use('/movil/sucursales', sucursalesMovilRoutes);
-router.use('/movil/usuarios', usuariosMovilRoutes);
-router.use('/movil/ventas', ventasMovilRoutes);
-router.use('/movil/prendas', prendasMovilRoutes);
+// ════════════ Panel de la tienda (dueños, administradores y empleados) ════════════
+const panel = Router();
+panel.use(authMiddleware, soloPersonal);
+panel.use('/suscripcion', suscripcionRoutes); // antes del freno: en pausa es lo que hay que poder usar
+panel.use(tiendaAlDia);
+panel.use('/dashboard', dashboardRoutes);
+panel.use('/prendas', prendasRoutes);
+panel.use('/ventas', ventasRoutes);
+panel.use('/caja', cajaRoutes);
+panel.use('/usuarios', usuariosRoutes);
+panel.use('/sucursales', sucursalesRoutes);
+router.use('/panel', panel);
+
+// ════════════ Super administrador ════════════
+router.use('/superadmin', authMiddleware, superAdmin, superAdminRoutes);
 
 export default router;

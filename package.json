@@ -1,0 +1,16 @@
+{
+  "name": "wearti",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Wearti: inventario, ventas y tienda web para tiendas de ropa",
+  "scripts": {
+    "dev": "node iniciar.mjs",
+    "demo": "npm --prefix backend run db:demo",
+    "test": "npm --prefix backend test",
+    "build": "npm --prefix backend run build && npm --prefix web_tienda run build",
+    "revisar": "npm --prefix backend run typecheck && npm --prefix web_tienda run typecheck && npm --prefix web_tienda run lint"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}

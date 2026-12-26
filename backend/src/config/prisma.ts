@@ -1,9 +1,7 @@
 // backend/src/config/prisma.ts
 
+import './env';
 import { PrismaClient } from '@prisma/client';
 
-const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
-
-export const prisma = globalForPrisma.prisma || new PrismaClient();
-
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+/** `busqueda` solo sirve para buscar: no sale en ninguna respuesta. */
+export const prisma = new PrismaClient({ omit: { prenda: { busqueda: true } } });
