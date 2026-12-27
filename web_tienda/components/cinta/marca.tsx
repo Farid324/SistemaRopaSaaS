@@ -1,5 +1,6 @@
 "use client"; // solo para que los trazos no viajen dos veces en cada página
 
+import { type CSSProperties, useEffect, useId, useRef } from "react";
 import { unir } from "@/lib/formato";
 
 // El logo del dueño, tal cual lo dio: “Icono claro” e “Icono oscuro” son el mismo dibujo y solo cambia el color de la tinta
@@ -10,10 +11,30 @@ const NOMBRE = "M407.6 -63 376.4 64.4H332.8L315.3 -13.6L297.4 64.4H253.8L222.9 -
 // En computadora va más grande: esas pantallas son menos finas que las de un celular y, con menos alto, las líneas se empastan
 const ALTO = "h-10 sm:h-14";
 
+// Los mismos trazos, sueltos, para el logo que se arma. Cada uno queda donde estaba: al terminar, el dibujo es idéntico
+const sueltos = (d: string) => d.split(/(?=M)/);
+const [AFUERA, ADENTRO, ...SURCOS] = sueltos(POLERA);
+const [LILA_1, LILA_2, PUNTO] = sueltos(LILA);
+const [W, E, E_OJO, A, A_OJO, R, T, I, PUNTO_I] = sueltos(NOMBRE);
+/** Cuánto tarda en llegarle el turno a una línea: las más cercanas al punto lila salen primero. */
+const turno = (d: string): CSSProperties => {
+  const n = d.match(/-?[\d.]+/g)!.map(Number);
+  let cerca = Infinity;
+  for (let i = 0; i + 1 < n.length; i += 2) cerca = Math.min(cerca, Math.hypot(n[i], n[i + 1] - 9));
+  return { "--turno": `${Math.round(cerca * 3.4)}ms` } as CSSProperties;
+};
+const LINEAS = [...SURCOS.map((d) => ({ d, lila: false })), { d: LILA_1, lila: true }, { d: LILA_2, lila: true }].map((l) => ({ ...l, estilo: turno(l.d) }));
+const LETRAS = [W, E + E_OJO, A + A_OJO, R, T, I];
+// Por el medio del borde de la polera, de abajo al cuello: es la mitad derecha, la otra es su espejo
+const BORDE = "M-2 156H98V-41L136 -10L180 -65L105 -138L57 -154Q36 -133 0 -133";
+
+const VISTA = "-185.3 -159.1 370.6 319.7";
+const VISTA_NOMBRE = "185.3 -159.1 649.9 319.7";
+
 /** La polera dibujada con una huella. Toma el color del texto; la línea lila no cambia. Se le da el alto. */
 export function Simbolo({ className = ALTO }: { className?: string }) {
   return (
-    <svg viewBox="-185.3 -159.1 370.6 319.7" aria-hidden className={unir("simbolo w-auto shrink-0", className)}>
+    <svg viewBox={VISTA} aria-hidden className={unir("simbolo w-auto shrink-0", className)}>
       <path fill="currentColor" d={POLERA} />
       <path fill="var(--cinta)" d={LILA} />
     </svg>
@@ -21,11 +42,52 @@ export function Simbolo({ className = ALTO }: { className?: string }) {
 }
 
 /** El logo entero. Son dos dibujos uno al lado del otro: donde no hay lugar, el nombre puede pasar a otro renglón. */
-export function Marca({ className }: { className?: string }) {
+export function Marca({ className, alto = ALTO }: { className?: string; alto?: string }) {
   return (
     <span className={unir("inline-flex", className)}>
-      <Simbolo />
-      <svg viewBox="185.3 -159.1 649.9 319.7" role="img" aria-label="Wearti" className={unir("w-auto shrink-0", ALTO)}><path fill="currentColor" d={NOMBRE} /></svg>
+      <Simbolo className={alto} />
+      <svg viewBox={VISTA_NOMBRE} role="img" aria-label="Wearti" className={unir("w-auto shrink-0", alto)}><path fill="currentColor" d={NOMBRE} /></svg>
+    </span>
+  );
+}
+
+/**
+ * El logo entero, que se arma solo como en el video de la marca: cae el punto lila, de él sale la huella, se
+ * cierra la polera, saltan las letras y otro punto las recorre hasta quedar sobre la “i” (`.logo-vivo`, en
+ * globals.css). Se arma al cargar; con `alVerse`, la primera vez que aparece en la pantalla.
+ */
+export function MarcaViva({ className, alto = ALTO, alVerse = false }: { className?: string; alto?: string; alVerse?: boolean }) {
+  const logo = useRef<HTMLSpanElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!alVerse) return;
+    const e = logo.current!;
+    // Si ya estaba a la vista se queda armado: desarmarlo delante de la persona parecería una falla
+    let lejos = false;
+    const vigia = new IntersectionObserver(([v]) => {
+      if (!v.isIntersecting) { lejos = true; e.dataset.arma = "espera"; return; }
+      if (lejos) e.dataset.arma = "ya";
+      vigia.disconnect();
+    }, { threshold: 0.6 });
+    vigia.observe(e);
+    return () => vigia.disconnect();
+  }, [alVerse]);
+
+  return (
+    <span ref={logo} data-arma={alVerse ? undefined : "ya"} className={unir("logo-vivo inline-flex", className)}>
+      <svg viewBox={VISTA} aria-hidden className={unir("simbolo w-auto shrink-0 overflow-visible", alto)}>
+        {LINEAS.map(({ d, lila, estilo }) => <path key={d} data-linea fill={lila ? "var(--cinta)" : "currentColor"} d={d} style={estilo} />)}
+        <mask id={id}>
+          {["", "scale(-1 1)"].map((lado) => <path key={lado} data-borde pathLength={1} fill="none" stroke="#fff" strokeWidth={30} d={BORDE} transform={lado || undefined} />)}
+        </mask>
+        <path fill="currentColor" d={AFUERA + ADENTRO} mask={`url(#${id})`} />
+        <path data-punto fill="var(--cinta)" d={PUNTO} />
+      </svg>
+      <svg viewBox={VISTA_NOMBRE} role="img" aria-label="Wearti" className={unir("w-auto shrink-0 overflow-visible", alto)}>
+        {LETRAS.map((d, i) => <path key={d} data-letra fill="currentColor" d={d} style={{ "--turno": `${i * 55}ms` } as CSSProperties} />)}
+        <path data-punto-i fill="currentColor" d={PUNTO_I} />
+      </svg>
     </span>
   );
 }

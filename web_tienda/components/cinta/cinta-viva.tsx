@@ -15,6 +15,7 @@ export interface ControlCinta {
 }
 
 const MARGEN = 200; // lo que se dibuja de más arriba y abajo, para que al desplazarse rápido no falte
+const PESA = 640; // con cuánto golpe baja la cinta cuando le cuelgan algo
 const FRENAR = (t: number) => 1 - (1 - t) ** 3;
 const SOLTAR = (t: number) => t ** 3;
 
@@ -71,6 +72,7 @@ export function CintaViva({ trazo, nombre, control, grosor = 62, nudos = 72, der
         c = new Cinta([a, d], grosor, nudos, familia);
       } catch {
         caja.dataset.cinta = "plana";
+        caja.querySelectorAll<HTMLElement>("[data-engancha]").forEach((e) => { e.dataset.llego = ""; });
         return;
       }
       cinta.current = c;
@@ -79,14 +81,23 @@ export function CintaViva({ trazo, nombre, control, grosor = 62, nudos = 72, der
       let origen = caja.getBoundingClientRect();
       const ubicar = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x - origen.x, y: r.y - origen.y, ancho: r.width, alto: r.height }; };
       let colgados: { e: HTMLElement; nudo: number }[] = [];
+      let enganchados: { e: HTMLElement; x: number; y: number; ancho: number; lugar: number }[] = [];
       const medir = () => {
         origen = caja.getBoundingClientRect();
+        encuadrar();
         preparar(c, { ancho: caja.clientWidth, alto: caja.clientHeight, de: (selector) => { const e = caja.querySelector(selector); return e && ubicar(e); } });
         // Lo marcado con data-cuelga está sujeto a la cinta por el medio de su borde de arriba
         colgados = [...caja.querySelectorAll<HTMLElement>("[data-cuelga]")].map((e) => {
           e.style.translate = "";
           const r = ubicar(e);
           return { e, nudo: c.nudoEn(r.x + r.ancho / 2, r.y) };
+        });
+        // Lo marcado con data-engancha va prendido de donde la cinta se ve, suba o baje, y aparece cuando la punta llega ahí
+        enganchados = [...caja.querySelectorAll<HTMLElement>("[data-engancha]")].filter((e) => e.offsetWidth).map((e) => {
+          e.style.translate = "";
+          const r = ubicar(e);
+          const [x, y] = [r.x + r.ancho / 2, r.y];
+          return { e, x, y, ancho: r.ancho, lugar: c.lugarEn(x, y) };
         });
       };
       // El lienzo mide como la ventana y acompaña al desplazamiento: moverlo y dibujarlo va en el mismo cuadro
@@ -112,6 +123,11 @@ export function CintaViva({ trazo, nombre, control, grosor = 62, nudos = 72, der
         }
         c.cuadro(ahora, menos);
         if (!menos) for (const { e, nudo } of colgados) { const [dx, dy] = c.movida(nudo); e.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`; }
+        for (const { e, x, y, ancho, lugar } of enganchados) {
+          const [vx, vy] = c.seVeEn(lugar);
+          e.style.translate = `${(vx - x).toFixed(1)}px ${(vy - y).toFixed(1)}px`;
+          if (e.dataset.llego === undefined && c.llego(lugar)) { e.dataset.llego = ""; if (!menos) c.empujar(x, y, 0, PESA, ancho * 0.8); }
+        }
       };
       const bucle = (ahora: number) => { dibujar(ahora); cuadro = requestAnimationFrame(bucle); };
       let seVe = true;

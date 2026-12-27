@@ -349,6 +349,11 @@
   .cinta-plana { animation: asomar 300ms 1.8s backwards; }
   [data-cinta="plana"] .cinta-plana { animation: none; }
   [data-cinta="viva"] .cinta-plana { display: none; }
+  /* Ropa colgada de la cinta: espera arriba, fuera de la vista, y cae en su lugar cuando la punta pasa por ahí
+     (data-llego, de cinta-viva.tsx). Sin la cinta 3D aparece junto con la plana */
+  .colgada > * { animation: esperar 1.8s, llegar 300ms 1.8s backwards; }
+  [data-cinta="viva"] .colgada > * { animation: none; translate: 0 -200vh; }
+  .colgada[data-llego] > * { animation: colgar 560ms var(--resorte-vivo), llegar 120ms; translate: none; }
 
   /* Cinta que sale del rollo al leer: 80 números de 5rem. Lo que falta desenrollar queda por encima, recortado */
   .cinta-tirada { --largo: calc(80 * 5rem); position: sticky; top: calc(62svh - var(--largo)); height: var(--largo); margin-top: calc(var(--largo) * -1); }
@@ -371,7 +376,28 @@
 
   /* Al acercarse al logo, la polera se mece como si colgara de una percha */
   .simbolo { transform-origin: 50% 0; }
-  @media (hover: hover) and (pointer: fine) { a:hover > :is(.simbolo, span > .simbolo) { animation: mecer 900ms ease-in-out; } }
+  @media (hover: hover) and (pointer: fine) { a:hover > .simbolo, a:hover > span > .simbolo { animation: mecer 900ms ease-in-out; } }
+
+  /* El logo que se arma: punto, huella, borde, letras y el punto de la “i”. Todo termina donde lo dibujó su dueño:
+     al acabar no queda ninguna transformación. `data-arma` lo pone components/cinta/marca.tsx */
+  .logo-vivo {
+    & [data-linea] { transform-origin: 0 9px; }
+    & [data-letra] { transform-box: fill-box; transform-origin: 50% 100%; }
+    & :is([data-punto], [data-punto-i]) { transform-box: fill-box; transform-origin: 50% 50%; }
+    &[data-arma] {
+      & [data-punto] { animation: gota 520ms backwards; }
+      & [data-linea] { animation: brotar 620ms var(--salir) calc(300ms + var(--turno)) backwards; }
+      & [data-borde] { animation: trazar 700ms cubic-bezier(0.77, 0, 0.175, 1) 800ms backwards; }
+      & [data-letra] { animation: saltar 520ms var(--resorte-vivo) calc(1150ms + var(--turno)) backwards, llegar 90ms calc(1150ms + var(--turno)) backwards; }
+      & [data-punto-i] { animation: avanzar 1050ms linear 1500ms backwards, rebotar 1050ms 1500ms backwards, llegar 90ms 1500ms backwards; }
+    }
+    &[data-arma="espera"] [fill] { animation-play-state: paused; } /* [fill] y no *: con * ganan las de arriba y no espera */
+  }
+  /* Al acercarse, además de mecerse, una onda sale del punto y recorre la huella. Va después en la lista para no reiniciar lo de arriba */
+  @media (hover: hover) and (pointer: fine) {
+    a:hover > .logo-vivo[data-arma] [data-linea] { animation: brotar 620ms var(--salir) calc(300ms + var(--turno)) backwards, onda 520ms ease-in-out var(--turno); }
+    a:hover > .logo-vivo:not([data-arma]) [data-linea] { animation: onda 520ms ease-in-out var(--turno); }
+  }
 
   /* Al acercarse a una tienda, la línea lila de su huella se vuelve a dibujar */
   @media (hover: hover) and (pointer: fine) { a:hover > .huella > :last-child { animation: trazar 900ms var(--salir); } }
@@ -546,11 +572,33 @@
 @property --despues { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes seguir { from { --antes: 0px; --despues: 3rem; } 12%, 88% { --antes: 3rem; --despues: 3rem; } to { --antes: 3rem; --despues: 0px; } }
 @keyframes trazar { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+/* El logo. Las medidas son las de su dibujo, no de la pantalla */
+@keyframes gota {
+  from { transform: translateY(-190px) scale(0.8, 1.5); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+  58% { transform: none; animation-timing-function: var(--salir); }
+  72% { transform: scale(2.1, 1.3); animation-timing-function: var(--resorte); }
+}
+@keyframes brotar { from { transform: scale(0.55); clip-path: inset(0 0 100% 0); } to { transform: none; clip-path: inset(0); } }
+@keyframes onda { 40% { transform: scale(1.09); } }
+@keyframes saltar { from { transform: translateY(45px) scale(1.15, 0.35); } }
+/* El punto cae en la W, pica en la “a” y en la “t”, y se queda en la “i”: a lo ancho va parejo y a lo alto, como una pelota */
+@keyframes avanzar { from, 20% { translate: -499px 0; } 55% { translate: -244px 0; } 82% { translate: -62px 0; } }
+@keyframes rebotar {
+  from { transform: translateY(-120px); fill: var(--cinta); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+  20% { transform: translateY(-19px) scale(1.25, 0.75); animation-timing-function: cubic-bezier(0.1, 0.4, 0.45, 1); }
+  38% { transform: translateY(-85px); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+  55% { transform: translateY(6px) scale(1.25, 0.75); animation-timing-function: cubic-bezier(0.1, 0.4, 0.45, 1); }
+  69% { transform: translateY(-80px); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+  82% { transform: translateY(-17px) scale(1.25, 0.75); animation-timing-function: cubic-bezier(0.1, 0.4, 0.45, 1); }
+  91% { transform: translateY(-46px); fill: var(--cinta); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
+}
 @keyframes caer {
   from { transform: none; animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6); }
   55% { transform: translate(0.82em, 0.66em) rotate(27deg); animation-timing-function: var(--salir); }
   to { transform: translate(0.75em, 0.45em) rotate(17deg); }
 }
+@keyframes esperar { from, to { translate: 0 -200vh; } }
+@keyframes colgar { from { translate: 0 -3.5rem; } }
 @keyframes cortar { from { opacity: 0; transform: none; } 40%, 55% { opacity: 1; transform: none; } }
 @keyframes estirar { from { font-stretch: var(--ancho-inicial); letter-spacing: var(--junte-inicial); transform: var(--escala-inicial); } }
 @keyframes sellar { from { opacity: 0; transform: scale(2.2); } }

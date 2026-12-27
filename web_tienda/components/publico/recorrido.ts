@@ -16,7 +16,7 @@ export function recorrer({ ancho: W, alto: H, de }: Escena): Recorrido {
   const nada = { x: 0, y: H, ancho: W, alto: 0 };
   const uno = de('[data-cinta="linea-1"]') ?? nada;
   const dos = de('[data-cinta="linea-2"]') ?? nada;
-  const entrada = de('[data-cinta="entrada"]') ?? nada;
+  const riel = de('[data-cinta="riel"]') ?? nada;
   const filas = de('[data-cinta="prendas"]') ?? nada;
   const carta = de('[data-cinta="prendas"] [data-foto]') ?? nada;
   const credencial = de('[data-cuelga="credencial"]') ?? nada;
@@ -31,12 +31,12 @@ export function recorrer({ ancho: W, alto: H, de }: Escena): Recorrido {
   const libre = W - fin;
   const holgado = libre > 190;
   const y1 = holgado ? uno.y + uno.alto * 0.56 : uno.y - 34;
-  const y2 = (dos.y + dos.alto + entrada.y) / 2;
+  const y2 = riel.y;
   const r = holgado ? Math.min(libre * 0.36, 150) : 74;
   const cx = holgado ? fin + libre * 0.5 : W - 26;
   const vueltas = holgado ? 540 : 180;
   const espiral: Punto[] = [];
-  for (let g = 12; g < vueltas; g += 24) {
+  for (let g = 12; g <= vueltas; g += 24) {
     const t = (g * Math.PI) / 180;
     espiral.push([cx + r * Math.sin(t), y1 + (y2 - y1) * (g / vueltas) ** (holgado ? 1 : 1.8), -r * 1.1 * Math.cos(t) - 12, ...RECTA]);
   }

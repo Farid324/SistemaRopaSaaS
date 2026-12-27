@@ -113,15 +113,15 @@ const POR_VERTICE = 11; // centro, normal, medio ancho, largo y lado
 
 const lineal = (t: number) => t;
 
-/** Peso de cada uno de los cuatro nudos vecinos (y su derivada) a lo largo de un tramo. */
-const PESOS = Array.from({ length: POR_TRAMO + 1 }, (_, j) => {
-  const t = j / POR_TRAMO;
+/** Peso de cada uno de los cuatro nudos vecinos (y su derivada) en un punto del tramo, de 0 a 1. */
+function pesos(t: number) {
   const r = 1 - t;
-  return {
-    p: [(r * r * r) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, (t * t * t) / 6],
-    d: [(-r * r) / 2, (3 * t * t - 4 * t) / 2, (-3 * t * t + 2 * t + 1) / 2, (t * t) / 2],
-  };
-});
+  return [
+    [(r * r * r) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, (t * t * t) / 6],
+    [(-r * r) / 2, (3 * t * t - 4 * t) / 2, (-3 * t * t + 2 * t + 1) / 2, (t * t) / 2],
+  ] as const;
+}
+const PESOS = Array.from({ length: POR_TRAMO + 1 }, (_, j) => { const [p, d] = pesos(j / POR_TRAMO); return { p, d }; });
 
 /** Reparte `cuantos` nudos a la misma distancia sobre la curva: así el golpe viaja parejo. */
 function repartir(guia: readonly Nudo[], cuantos: number) {
@@ -346,6 +346,30 @@ export class Cinta {
     return [en(0), en(1)];
   }
 
+  /** El lugar de la cinta que en reposo se ve justo en `x`, cerca de esa altura. Cuenta nudos y puede caer entre dos. */
+  lugarEn(x: number, y: number): number {
+    const nudo = this.nudoEn(x, y);
+    let [cual, cerca] = [nudo, Infinity];
+    for (let u = nudo - 3; u <= nudo + 3; u += 0.05) {
+      const lejos = Math.abs(this.seVeEn(u, this.reposo)[0] - x);
+      if (lejos < cerca) [cual, cerca] = [u, lejos];
+    }
+    return cual;
+  }
+
+  /** Dónde se ve un lugar de la cinta. Lo que está más cerca de quien mira se ve más grande y se corre al bajar la página. */
+  seVeEn(lugar: number, cinta = this.vivo): readonly [x: number, y: number] {
+    const k = Math.min(Math.max(Math.floor(lugar) - 1, 0), this.cuantos - 4);
+    const [p] = pesos(lugar - 1 - k);
+    const en = (c: number) => p.reduce((s, peso, n) => s + peso * cinta[(k + n) * 6 + c], 0);
+    const { ojoX, ojoY } = this.encuadre;
+    const cerca = 1500 / (1500 - en(2));
+    return [ojoX + (en(0) - ojoX) * cerca, ojoY + (en(1) - ojoY) * cerca];
+  }
+
+  /** ¿La punta ya pasó por ese lugar? */
+  llego(lugar: number) { return this.hasta * (this.cuantos - 3) >= lugar - 1; }
+
   /** La hace correr de un tirón (px por segundo). */
   tirar(velocidad: number) { this.velocidad += velocidad; }
 
@@ -472,7 +496,7 @@ export class Cinta {
     const { vivo, malla } = this;
     const { p, d } = PESOS[j];
     const o = k * 6;
-    const en = (c: number, q: number[]) => q[0] * vivo[o + c] + q[1] * vivo[o + 6 + c] + q[2] * vivo[o + 12 + c] + q[3] * vivo[o + 18 + c];
+    const en = (c: number, q: readonly number[]) => q[0] * vivo[o + c] + q[1] * vivo[o + 6 + c] + q[2] * vivo[o + 12 + c] + q[3] * vivo[o + 18 + c];
     let [tx, ty, tz] = [en(0, d), en(1, d), en(2, d)];
     const lt = Math.hypot(tx, ty, tz) || 1;
     tx /= lt; ty /= lt; tz /= lt;

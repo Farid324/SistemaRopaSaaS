@@ -1,6 +1,6 @@
-/* eslint-disable @next/next/no-img-element -- es un dibujo: no hay nada que comprimir */
 import Link from "next/link";
 import { HuellaViva } from "@/components/cinta/huella-viva";
+import { MarcaViva } from "@/components/cinta/marca";
 import { SelectorTema } from "@/components/ui/tema";
 import { whatsapp } from "@/lib/enlaces";
 import { acceso } from "@/lib/rutas";
@@ -18,8 +18,8 @@ export async function Pie() {
     <footer data-sobre-barra className="relative z-10 bg-barra text-barra-tinta">
       <div className="relative isolate flex justify-center overflow-clip px-5 pt-28 pb-10 lg:pt-36 lg:pb-14">
         <HuellaViva semilla="Wearti" nombre="Wearti" />
-        <Link href="/" data-huella className="flex flex-col items-center gap-3 rounded-control lg:gap-4">
-          <img src="/logo.svg" alt="Wearti, inicio" width={383} height={120} loading="lazy" className="h-20 w-auto lg:h-30" />
+        <Link href="/" aria-label="Wearti, inicio. Cada prenda es única" data-huella className="flex flex-col items-center gap-3 rounded-control lg:gap-4">
+          <MarcaViva alVerse alto="h-20 lg:h-30" />
           <span className="text-lg font-medium lg:text-xl">Cada prenda es única</span>
         </Link>
       </div>

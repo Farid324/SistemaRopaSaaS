@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from "react";
 import { CintaViva, type ControlCinta, type Escena } from "@/components/cinta/cinta-viva";
 import { HuellaViva } from "@/components/cinta/huella-viva";
-import { Marca } from "@/components/cinta/marca";
+import { MarcaViva } from "@/components/cinta/marca";
 import type { Nudo, Recorrido } from "@/components/cinta/motor";
 import { useEnvio } from "@/lib/ganchos";
 import { inicioDe } from "@/lib/rutas";
@@ -102,7 +102,7 @@ export function MarcoAcceso({ children }: { children: ReactNode }) {
         <HuellaViva semilla={nombre} />
         <CintaViva control={cinta} trazo={rodear} nombre={nombre} mesa="[data-mesa]" />
         <header data-sobre-barra className="relative z-10 px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] text-barra-tinta sm:px-8 sm:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]">
-          <Link href="/" data-hueco className="flex h-11 w-fit items-center sm:h-14"><Marca /></Link>
+          <Link href="/" data-hueco className="flex h-11 w-fit items-center sm:h-14"><MarcaViva /></Link>
         </header>
         <main className="relative z-10 grid min-h-[calc(100dvh-4rem)] content-center justify-items-center px-4 pt-6 pb-16">
           <div data-mesa data-huella="tapa" className="relative w-full max-w-[27rem] rounded-dialogo border border-transparent bg-superficie px-5 pt-32 pb-7 has-data-ancha:max-w-[46rem] has-data-ancha:pt-28 has-data-ancha:pb-6 sm:px-8 oscuro:border-linea" onInput={() => cinta.current?.tirar(-230)}>

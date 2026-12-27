@@ -248,9 +248,11 @@ Los paneles se separan del fondo con una línea de 1px, sin sombra.
 
 **Wearti**, con una sola mayúscula y en una palabra, como el dominio. Nunca “WearTi” ni “WEARTI”.
 
-El logo lo dio el dueño del proyecto y no se redibuja: una polera hecha con las líneas de una huella, con una línea lila, y el nombre al lado. En la página va siempre el completo, con todas sus líneas: `Simbolo` y `Marca`, en `components/cinta/marca.tsx`, y `public/logo.svg` en el pie. Mide 40px de alto en celular y 56px desde 40rem, nunca menos, porque las líneas se empastan. Toma el color del texto, tinta sobre crema o crema sobre negro, y la línea lila no cambia. La versión de pocas líneas de su paquete queda solo para la pestaña del navegador. Al acercar el mouse se mece, como colgada.
+El logo lo dio el dueño del proyecto y no se redibuja: una polera hecha con las líneas de una huella, con una línea lila, y el nombre al lado. En la página va siempre el completo, con todas sus líneas: `Simbolo`, `Marca` y `MarcaViva`, en `components/cinta/marca.tsx` (`public/logo.svg` es el mismo, para usarlo fuera de la página). Mide 40px de alto en celular y 56px desde 40rem, nunca menos, porque las líneas se empastan. Toma el color del texto, tinta sobre crema o crema sobre negro, y la línea lila no cambia. Al acercar el mouse se mece, como colgada.
 
-El icono de la aplicación y el del navegador son la polera en tinta sobre lila.
+Arriba de la página pública, en el acceso y en el pie, el logo se arma solo (`MarcaViva`), como en el video de su paquete: cae el punto lila, de él sale la huella, se cierra la polera, saltan las letras y otro punto rebota por ellas hasta quedar sobre la “i”. Dura dos segundos y medio, una vez: al cargar, o en el pie la primera vez que se ve. Son los trazos originales, sueltos, y cada uno termina en su lugar exacto. Al acercar el mouse, además, una onda recorre la huella. En el panel no se arma, porque ahí se entra a trabajar muchas veces al día.
+
+El icono de la aplicación instalada es la polera en tinta sobre lila. El de la pestaña del navegador (`app/favicon.ico`) es el logo con menos líneas: polera crema de borde tinta, los arcos de la huella y el lila, sin cuadro detrás, para que se lea en una pestaña clara y en una oscura. Lleva un dibujo por tamaño (16, 20, 24 y 32 px, y los dos últimos al doble), puesto punto por punto, porque a 16 px el logo completo es una mancha. No se pone un `icon.svg` al lado: Chrome lo elige antes y lo achica borroso.
 
 ### Huella
 
@@ -314,10 +316,16 @@ Lo que entró a la caja es una sola cinta: primero el cambio, después lo vendid
 
 ### Etiqueta colgante
 
-Lo que se ofrece y lo que queda cuelga de la cinta por un hilo y se mece al aparecer. Hay dos:
+Lo que se ofrece y lo que queda cuelga de la cinta por un hilo y se mece al aparecer. Además de las de la ropa de la portada, hay dos:
 
 - **De plan** (`components/suscripcion/etiqueta.tsx`): en la portada y en Super Admin, el mismo dibujo. La talla enorme y el papel (blanco, lila o negro) los decide el lugar en que cuelga; el botón y la franja de la novedad usan siempre lo que más contrasta con ese papel.
 - **De vigencia** (`components/suscripcion/vigencia.tsx`): los días que le quedan a una tienda. Blanca en los días gratis, lila cuando ya pagó, negra si es gratis siempre, con un sello que cae si está pagada, vencida o en pausa. Si pagó antes de que se acabaran sus días gratis, dice “días gratis y pagados”. El número se angosta cuando hay sello, para que nunca lo tape.
+
+### Ropa colgada
+
+En la primera pantalla de la portada, un vestido, una chaqueta y una polera cuelgan de la cinta en su percha, con la etiqueta del precio, para que se entienda de qué es el sistema antes de leer (`publico/perchero.tsx`). Cada prenda cae cuando la punta de la cinta pasa por su lugar, le da un tirón y se mece; después el mouse también la mece. Es un adorno: no lleva enlaces y el lector de pantalla no la nombra. La frase de al lado dice lo mismo con palabras. Entre 64 y 80rem cuelgan dos, para que no se encimen.
+
+Lo que lleva `data-engancha` va prendido de donde la cinta se ve, aunque se mueva o se baje la página, y recibe `data-llego` cuando la punta pasa. Lo que lleva `data-cuelga` (los planes, la credencial) sigue solo el movimiento de su punto de la cinta. Sin WebGL cuelga de una cinta plana.
 
 ### Por activar y por vencer
 
