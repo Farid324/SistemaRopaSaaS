@@ -98,10 +98,13 @@ const enTexto = (html: string) =>
 
 // ═══════════════════ Envío ═══════════════════
 
+/** Las cuentas de demostración no existen, y el sistema.com del super admin de fábrica es de otra empresa. */
+const esDeEjemplo = (correo: string) => /(\.test|@sistema\.com)$/i.test(correo);
+
 /** Nunca hace fallar la operación principal: si el correo no sale, queda en la consola. */
 async function enviar(para: string, asunto: string, html: string, paraConsola?: string) {
-  if (!transporte) {
-    console.warn(`Correo sin enviar (falta SMTP en el .env): "${asunto}" para ${para}`);
+  if (!transporte || esDeEjemplo(para)) {
+    console.warn(`Correo sin enviar (${transporte ? 'es una dirección de ejemplo' : 'falta SMTP en el .env'}): "${asunto}" para ${para}`);
     if (!esProduccion && paraConsola) console.warn(`   ${paraConsola}`);
     return;
   }

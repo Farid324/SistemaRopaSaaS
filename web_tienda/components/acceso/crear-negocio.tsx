@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ElegirCiudad } from "@/components/sucursales/elegir-ciudad";
 import { ElegirPlan } from "@/components/suscripcion/elegir-plan";
 import { Boton } from "@/components/ui/boton";
 import { Entrada } from "@/components/ui/campos";
 import { Nota } from "@/components/ui/estados";
 import { api } from "@/lib/api";
 import { cuantas, fechaCompleta, hoy, mediodia, sumarDias } from "@/lib/formato";
-import { CIUDADES } from "@/lib/ropa";
 import type { Perfil, Plan } from "@/lib/tipos";
 import { Titulo, useEntrada, useEnvioAcceso, useRotulo } from "./marco";
 
@@ -45,12 +45,11 @@ export function CrearNegocio({ perfil, planes, dias, tiendaInicial, planInicial 
         <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
           <Entrada etiqueta="Nombre de tu tienda" name="organizacion" autoComplete="organization" autoFocus maxLength={80} value={c.nombre} alCambiar={(t) => poner("nombre", t)} error={errores.nombre} ayuda="Sale en tus comprobantes y en la web." className="sm:col-span-2" />
           <Entrada etiqueta="Tu WhatsApp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={c.telefono} alCambiar={(t) => poner("telefono", t)} error={errores.telefono} ayuda="Lo verán tus clientes. Puedes cambiarlo después." />
-          <Entrada etiqueta="Ciudad" opcional autoComplete="address-level2" autoCapitalize="words" maxLength={40} list="ciudades" value={c.ciudad} alCambiar={(t) => poner("ciudad", t)} error={errores.ciudad} ayuda="Para que te encuentren quienes buscan cerca." />
-          <datalist id="ciudades">{CIUDADES.map((ciudad) => <option key={ciudad} value={ciudad} />)}</datalist>
+          <ElegirCiudad valor={c.ciudad} alCambiar={(t) => poner("ciudad", t)} error={errores.ciudad} ayuda="Para que te encuentren quienes buscan cerca." />
         </div>
         <div>
-          <ElegirPlan planes={planes} elegido={c.planId} alElegir={(id) => poner("planId", id)} error={errores.planId} />
-          {dias > 0 && <p className="mt-1.5 text-sm text-tinta-2">Es el que vas a probar. Puedes cambiarlo mientras duren los días gratis.</p>}
+          <ElegirPlan planes={planes} elegido={c.planId} alElegir={(id) => poner("planId", id)} gratis={dias} error={errores.planId} />
+          {dias > 0 && <p className="mt-1.5 text-sm text-tinta-2">Puedes cambiarlo mientras duren los días gratis. Cuando terminen, tú decides si sigues.</p>}
         </div>
       </div>
       <div className="mt-6 flex items-center justify-between gap-x-8 gap-y-4 max-sm:flex-col-reverse max-sm:items-stretch">

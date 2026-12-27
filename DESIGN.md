@@ -280,6 +280,10 @@ La pieza propia del sistema. Pestañas, menú y opciones se pintan dos veces: la
 
 Borde de control, 8px de radio y el foco pegado al borde. La etiqueta va siempre arriba y “(opcional)” se escribe. El error aparece debajo, en rojo y con palabras que dicen cómo arreglarlo. Casillas y opciones a la vista usan `.casilla`; en una tabla, toda la celda las marca.
 
+Una lista para elegir (`Selector`) abre la del navegador. Con `data-menu` se dibuja como los menús de Wearti: en columnas, con lo elegido sobre un trozo de cinta. En el celular sale siempre la del teléfono, que está hecha para el dedo. Así se elige la ciudad, y “Otra ciudad” muestra un campo para escribirla (`components/sucursales/elegir-ciudad.tsx`).
+
+Al crear el negocio, cada plan dice primero los días gratis y después el precio. Con el precio solo, parece que hay que pagar ya.
+
 ### Buscar prendas y tiendas
 
 - “Prendas” y “Tiendas” son un solo título: el de la lista que se mira dice cuántas hay y va subrayado con cinta, que corre hasta el otro al cambiar (`publico/titulo-lista.tsx`).
@@ -313,11 +317,13 @@ Lo que entró a la caja es una sola cinta: primero el cambio, después lo vendid
 Lo que se ofrece y lo que queda cuelga de la cinta por un hilo y se mece al aparecer. Hay dos:
 
 - **De plan** (`components/suscripcion/etiqueta.tsx`): en la portada y en Super Admin, el mismo dibujo. La talla enorme y el papel (blanco, lila o negro) los decide el lugar en que cuelga; el botón y la franja de la novedad usan siempre lo que más contrasta con ese papel.
-- **De vigencia** (`components/suscripcion/vigencia.tsx`): los días que le quedan a una tienda. Blanca en los días gratis, lila cuando ya pagó, negra si es gratis siempre, con un sello que cae si está pagada, vencida o en pausa. El número se angosta cuando hay sello, para que nunca lo tape.
+- **De vigencia** (`components/suscripcion/vigencia.tsx`): los días que le quedan a una tienda. Blanca en los días gratis, lila cuando ya pagó, negra si es gratis siempre, con un sello que cae si está pagada, vencida o en pausa. Si pagó antes de que se acabaran sus días gratis, dice “días gratis y pagados”. El número se angosta cuando hay sello, para que nunca lo tape.
 
-### Por activar
+### Por activar y por vencer
 
 En Super Admin, lo primero de Resumen son las tiendas que dicen que ya pagaron (`components/admin/por-activar.tsx`), cada una con su monto, “Ver chat” y “Activar”. El número de las que esperan va junto a “Resumen” en el menú, en todas las secciones. Vacío no desaparece: en una línea dice qué va a aparecer ahí.
+
+Después van las que están por vencer y las vencidas (`components/admin/por-vencer.tsx`): cuándo se les acaba y “Escribir”, que abre WhatsApp con el mensaje listo. Toda la fila abre la ficha. Su número va junto a “Tiendas”, aparte del otro: un pago que espera es más urgente y no puede perderse entre las que vencen.
 
 ### Gráficos
 

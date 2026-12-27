@@ -13,24 +13,17 @@ import { useConfirmar } from "@/components/ui/confirmar";
 import { Huesos, Nota } from "@/components/ui/estados";
 import { api, mensajeDe } from "@/lib/api";
 import { whatsapp } from "@/lib/enlaces";
-import { bs, cuantas, diaYMes, fechaCompleta, fechaCorta, hoy, mediodia, sumarDias, unir } from "@/lib/formato";
+import { bs, cuantas, fechaCompleta, fechaCorta, hoy, mediodia, sumarDias, unir } from "@/lib/formato";
 import { refrescarAdmin, useEnvio } from "@/lib/ganchos";
-import { limiteDe, noEntra, porActivar, tiempo } from "@/lib/planes";
+import { gratisHasta, limiteDe, noEntra, porActivar, tiempo } from "@/lib/planes";
 import type { EmpresaAdmin, PagoAdmin, PlanAdmin } from "@/lib/tipos";
 import { type DatosPago, FormPago } from "./form-pago";
 import { type DatosGratis, FormGratis } from "./gratis";
-import { invitacion, MensajeListo } from "./mensaje";
+import { invitacion, MensajeListo, recordatorio } from "./mensaje";
 import { cuandoAviso } from "./por-activar";
 
 /** Qué tienda está abierta, y si se mira, se activa o se deja gratis. */
 export interface Abierta { id: string; modo: "ver" | "activar" | "gratis" }
-
-/** Mensaje listo para mandar al dueño: dice cómo va su plan. */
-function recordatorio({ nombre, dueno, suscripcion: { situacion, venceEl } }: EmpresaAdmin): string {
-  const dia = venceEl && diaYMes(mediodia(venceEl));
-  const dicho = { PRUEBA: `Tus días gratis terminan el ${dia}.`, ACTIVA: `Tu plan está pagado hasta el ${dia}.`, GRACIA: `Tu plan venció el ${dia}.`, PAUSA: `Tu tienda está en pausa desde que terminó tu plan, el ${dia}.`, SIN_ACTIVAR: "Tu tienda está lista y se activa con tu primer pago.", CORTESIA: "Tu tienda es gratis: no vence y no tienes que pagar nada." }[situacion];
-  return `Hola ${dueno?.nombreCompleto.split(" ")[0] ?? ""}, te escribo de Wearti por ${nombre}. ${dicho}`.trim();
-}
 
 /** Regalar días o corregir una fecha, sin registrar un pago. */
 function Vencimiento({ empresa: e, ocupada, alGuardar }: { empresa: EmpresaAdmin; ocupada: boolean; alGuardar: (venceEl: string) => void }) {
@@ -146,7 +139,7 @@ export function FichaTienda({ empresas, abierta, planes, alCambiar }: { empresas
     >
       {e && (modo !== "ver" ? (!planes.length ? <Huesos filas={4} /> : modo === "activar" ? <FormPago empresa={e} planes={planes} envio={envio} alEnviar={(datos) => void registrar(datos)} /> : <FormGratis empresa={e} planes={planes} envio={envio} alEnviar={(g) => void darGratis(g)} />) : (
         <div className="space-y-6">
-          <div className="-mt-5 overflow-x-clip pb-6"><Vigencia key={e.id} titulo={e.nombre} detalle={e.plan.nombre} suscripcion={e.suscripcion} suspendida={e.estado !== "ACTIVO"} className="mx-auto" /></div>
+          <div className="-mt-5 overflow-x-clip pb-6"><Vigencia key={e.id} titulo={e.nombre} detalle={e.plan.nombre} suscripcion={e.suscripcion} suspendida={e.estado !== "ACTIVO"} conGratis={!!gratisHasta(e.suscripcion, pagos)} className="mx-auto" /></div>
 
           {e.aviso && (
             <section className="rounded-control bg-superficie-2 p-4">

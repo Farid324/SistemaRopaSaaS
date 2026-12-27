@@ -119,18 +119,23 @@ Una tienda nueva empieza con **30 días gratis**, con todo lo que trae el plan q
 El cobro es a mano y el dinero va directo a tu banco:
 
 1. En **Suscripción**, la tienda elige plan y tiempo, paga con tu QR y toca **Enviar comprobante**. Se abre tu WhatsApp con el mensaje escrito, y el pago queda anotado “En revisión”. Avisar no activa nada.
-2. La tienda te aparece en **Super Admin, Resumen, Por activar**, con el plan, el tiempo y el monto. Buscas el comprobante, ves que el dinero esté en tu cuenta y tocas **Activar**. Le llega un recibo y su fecha se corre sola. Pagar antes no le hace perder días.
+2. La tienda te aparece en **Super Admin, Resumen, Por activar**, con el plan, el tiempo y el monto. Buscas el comprobante, ves que el dinero esté en tu cuenta y tocas **Activar**. Le llega un recibo y su fecha se corre sola. Pagar antes no le hace perder días: quien paga un mes el primer día usa sus 30 días gratis y después el mes que pagó.
 3. Si el dinero no está, abres la tienda y tocas **No llegó**: se le avisa para que lo revise y vuelva a enviarlo.
 4. Si te equivocaste, el último pago se anula y todo vuelve a como estaba.
 
 Para que funcione, pon tu QR y tu WhatsApp en **Super Admin, Planes**.
+
+### Quién está por vencer
+
+- **A la tienda** le llega un correo desde tres días antes, y lo ve en su panel.
+- **A ti** te aparece en **Super Admin, Resumen, Por vencer y vencidas**: 5 días antes de que terminen sus días gratis, o 7 días antes de que venza su plan. **Escribir** abre WhatsApp con el mensaje listo. El número junto a **Tiendas**, en el menú, dice cuántas son.
 
 ### Dar una tienda gratis
 
 - **A alguien que todavía no tiene tienda:** en Resumen o en Tiendas, **Dar una tienda gratis**. Escribes su correo, el nombre de la tienda, su WhatsApp, el plan y por cuánto tiempo. Si no tenía cuenta, se crea con una contraseña inicial y te queda un mensaje listo para mandarle. También se puede desde la ficha de un cliente, en Personas.
 - **A una tienda que ya existe:** abres la tienda y tocas **Dar gratis**. Puede ser para siempre o hasta un día, y se le quita cuando quieras.
 
-El sistema avisa por correo desde tres días antes de vencer.
+### Cambiar precios y planes
 
 En **Super Admin, Planes** cambias, sin tocar código:
 
@@ -188,7 +193,7 @@ Todo está en `backend/.env`; `backend/.env.example` explica cada línea.
 En tu computadora la web abre en `http://localhost:3000`. Los navegadores tratan `localhost` como seguro aunque no tenga `https`: ahí funcionan la sesión, la cámara y Google.
 
 - **Google**: el `GOOGLE_CLIENT_ID` de ejemplo ya acepta `http://localhost:3000`. Solo desde esa dirección: con otro puerto, Google responde “Acceso bloqueado”.
-- **Correos**: sin `SMTP_USER`, el código para confirmar una cuenta sale en la terminal donde corre `npm run dev`.
+- **Correos**: sin `SMTP_USER`, el código para confirmar una cuenta sale en la terminal donde corre `npm run dev`. A las cuentas de ejemplo (`@demo.test` y `admin@sistema.com`) nunca se les escribe de verdad: lo suyo sale siempre en la terminal. Después de cambiar `backend/.env`, reinicia `npm run dev`.
 - **Desde el celular**: con la dirección del wifi (`http://192.168…`) Wearti abre, pero sin Google ni cámara en vivo. Eso se prueba en el celular cuando la web ya está publicada con `https`.
 
 ## Publicarlo en internet

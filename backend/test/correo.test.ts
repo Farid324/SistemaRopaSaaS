@@ -6,14 +6,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import nodemailer from 'nodemailer';
 
-test('el código llega también en la versión sin formato', async () => {
-  const enviados: { text: string }[] = [];
-  process.env.SMTP_USER = 'prueba@demo.test';
-  process.env.SMTP_PASS = 'x';
-  nodemailer.createTransport = (() => ({ sendMail: async (m: { text: string }) => void enviados.push(m) })) as never;
-  const { correoService } = await import('../src/services/correo.service');
+const enviados: { to: string; text: string }[] = [];
+process.env.SMTP_USER = 'wearti@gmail.com';
+process.env.SMTP_PASS = 'x';
+nodemailer.createTransport = (() => ({ sendMail: async (m: { to: string; text: string }) => void enviados.push(m) })) as never;
+const servicio = import('../src/services/correo.service');
 
-  await correoService.pinVerificacion('ana@demo.test', '482913', 'Ana');
-  await correoService.pinRecuperacion('ana@demo.test', '073518');
+test('el código llega también en la versión sin formato', async () => {
+  const { correoService } = await servicio;
+  enviados.length = 0;
+  await correoService.pinVerificacion('ana@gmail.com', '482913', 'Ana');
+  await correoService.pinRecuperacion('ana@gmail.com', '073518');
   assert.deepEqual(enviados.map((m) => m.text.match(/\d{6}/g)), [['482913'], ['073518']]);
+});
+
+test('a las direcciones de ejemplo no se les escribe', async () => {
+  const { correoService } = await servicio;
+  enviados.length = 0;
+  for (const para of ['duena@demo.test', 'admin@sistema.com', 'Admin@Sistema.com', 'ana@misistema.com']) {
+    await correoService.pinRecuperacion(para, '073518');
+  }
+  assert.deepEqual(enviados.map((m) => m.to), ['ana@misistema.com']);
 });

@@ -11,14 +11,14 @@ interface Cara { papel: string; grande: string; frase: string; pie?: string; sel
 /** "28 días gratis"; el último día no es un cero, es hoy. */
 const cuenta = (dias: number, uno: string, varios: string, ultimo: string) => (dias > 0 ? { grande: String(dias), frase: dias === 1 ? uno : varios } : { grande: "Hoy", frase: ultimo });
 
-function caraDe({ situacion, quedan, venceEl }: Suscripcion, suspendida?: boolean): Cara {
+function caraDe({ situacion, quedan, venceEl }: Suscripcion, suspendida?: boolean, conGratis?: boolean): Cara {
   const dias = quedan ?? 0;
   const vencio = venceEl ? `Venció el ${diaYMes(mediodia(venceEl))}` : undefined;
   const hasta = venceEl ? `Hasta el ${fechaCompleta(mediodia(venceEl))}` : undefined;
   if (suspendida) return { papel: BLANCO, grande: "0", frase: "días de acceso", pie: hasta && dias >= 0 ? `Su plan: ${hasta.toLowerCase()}` : vencio, sello: "Suspendida" };
   switch (situacion) {
     case "PRUEBA": return { papel: BLANCO, ...cuenta(dias, "día gratis", "días gratis", "es el último día gratis"), pie: hasta };
-    case "ACTIVA": return { papel: LILA, ...cuenta(dias, "día pagado", "días pagados", "es el último día pagado"), pie: hasta, sello: "Pagado", bien: true };
+    case "ACTIVA": return { papel: LILA, ...cuenta(dias, "día pagado", conGratis ? "días gratis y pagados" : "días pagados", "es el último día pagado"), pie: hasta, sello: "Pagado", bien: true };
     case "GRACIA": return { papel: LILA, ...cuenta(dias, "día para pagar", "días para pagar", "es el último día para pagar"), pie: vencio, sello: "Vencido" };
     case "PAUSA": return { papel: BLANCO, grande: "0", frase: "días", pie: vencio, sello: "En pausa" };
     case "CORTESIA": return { papel: NEGRO, grande: "Bs 0", frase: "Gratis siempre", pie: "No vence ni se paga" };
@@ -34,19 +34,21 @@ function tallaDe({ grande, sello }: Cara) {
 }
 
 /** Etiqueta con los días que le quedan a una tienda. El sello cae cuando cambia su situación. */
-export function Vigencia({ titulo, detalle, suscripcion, suspendida, hilo = "h-14", desde = 10, className }: {
+export function Vigencia({ titulo, detalle, suscripcion, suspendida, conGratis, hilo = "h-14", desde = 10, className }: {
   titulo: string;
   detalle?: string;
   suscripcion: Suscripcion;
   /** La suspendió el Super Admin. */
   suspendida?: boolean;
+  /** Pagó y todavía le quedan días gratis. */
+  conGratis?: boolean;
   /** Largo del hilo del que cuelga. */
   hilo?: string;
   /** Grados desde los que se suelta al aparecer: con el hilo largo, menos. */
   desde?: number;
   className?: string;
 }) {
-  const cara = caraDe(suscripcion, suspendida);
+  const cara = caraDe(suscripcion, suspendida, conGratis);
   return (
     <Colgante desde={desde} className={unir("w-66 select-none", className)}>
       <span aria-hidden className={unir("mx-auto block w-0.5 bg-control", hilo)} />

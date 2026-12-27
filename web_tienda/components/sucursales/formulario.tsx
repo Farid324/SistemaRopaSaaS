@@ -9,8 +9,8 @@ import { Area, Entrada, Interruptor } from "@/components/ui/campos";
 import { Nota } from "@/components/ui/estados";
 import { api } from "@/lib/api";
 import { refrescarPanel, useEnvio } from "@/lib/ganchos";
-import { CIUDADES } from "@/lib/ropa";
 import type { Sucursal } from "@/lib/tipos";
+import { ElegirCiudad } from "./elegir-ciudad";
 
 /** Abrir una sucursal o cambiar sus datos. */
 export function FormularioSucursal({ abierto, sucursal: s, alCerrar }: {
@@ -48,8 +48,7 @@ export function FormularioSucursal({ abierto, sucursal: s, alCerrar }: {
       <form id={id} noValidate className="space-y-5" onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
         {errores.general && <Nota tono="peligro">{errores.general}</Nota>}
         <Entrada etiqueta="Nombre" maxLength={80} placeholder="Sucursal Centro" value={c.nombre} alCambiar={(t) => poner("nombre", t)} error={errores.nombre} />
-        <Entrada etiqueta="Ciudad" opcional maxLength={40} list={`${id}-ciudades`} autoCapitalize="words" value={c.ciudad} alCambiar={(t) => poner("ciudad", t)} error={errores.ciudad} ayuda="Con ella te encuentran quienes buscan por ciudad en la web." />
-        <datalist id={`${id}-ciudades`}>{CIUDADES.map((ciudad) => <option key={ciudad} value={ciudad} />)}</datalist>
+        <ElegirCiudad valor={c.ciudad} alCambiar={(t) => poner("ciudad", t)} error={errores.ciudad} ayuda="Con ella te encuentran quienes buscan por ciudad en la web." />
         <Entrada etiqueta="Dirección" maxLength={200} value={c.direccion} alCambiar={(t) => poner("direccion", t)} error={errores.direccion} ayuda="Sale en los comprobantes y en la tienda web." />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
           <Entrada etiqueta="Horario" opcional maxLength={80} placeholder="08:00 - 20:00" value={c.horarios} alCambiar={(t) => poner("horarios", t)} error={errores.horarios} />

@@ -51,6 +51,9 @@ export const hoy = () => diaDe(new Date());
 /** "Hoy", "Ayer" o la fecha. */
 export const queDia = (fecha: string) => ({ [hoy()]: "Hoy", [sumarDias(hoy(), -1)]: "Ayer" })[diaDe(fecha)] ?? fechaCorta(fecha);
 
+/** Para lo que está por pasar: "hoy", "mañana", "en 3 días". */
+export const enCuanto = (dias: number) => (dias === 0 ? "hoy" : dias === 1 ? "mañana" : `en ${dias} días`);
+
 const conAnio = f({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
 /** "jueves, 25 de diciembre". Dice el año solo si no es el actual. */
 export const fechaDia = (fecha: string | Date) => (diaDe(fecha).slice(0, 4) === hoy().slice(0, 4) ? fechaLarga(fecha) : conAnio(fecha));

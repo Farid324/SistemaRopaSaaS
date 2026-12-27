@@ -16,16 +16,17 @@ import { Boton } from "@/components/ui/boton";
 import { Segmentado } from "@/components/ui/campos";
 import { ErrorCarga, Nota, Vacio } from "@/components/ui/estados";
 import { api, mensajeDe } from "@/lib/api";
-import { bs, diaYMes, fechaCorta, mediodia } from "@/lib/formato";
+import { bs, diaYMes, fechaCorta, mediodia, sumarDias } from "@/lib/formato";
 import { refrescarPanel, useMedia } from "@/lib/ganchos";
-import { noEntra, pagadaHasta, precioDe, tiempo } from "@/lib/planes";
+import { gratisHasta, noEntra, pagadaHasta, precioDe, tiempo } from "@/lib/planes";
 import type { Ajustes, MiPlan, Plan, Situacion, Suscripcion as DatosSuscripcion } from "@/lib/tipos";
 
 const TITULO: Partial<Record<Situacion, string>> = { PRUEBA: "Elige con qué plan sigues", ACTIVA: "Renueva tu plan", GRACIA: "Paga tu plan", PAUSA: "Paga tu plan", SIN_ACTIVAR: "Activa tu tienda" };
 
-function explicar({ situacion, cortaEl }: DatosSuscripcion, hayDiasGratis: boolean): string {
+function explicar({ situacion, cortaEl }: DatosSuscripcion, hayDiasGratis: boolean, gratis: string | null): string {
+  if (gratis) return `Hasta el ${diaYMes(mediodia(gratis))} usas tus días gratis. Lo que pagaste empieza a contar el ${diaYMes(mediodia(sumarDias(gratis, 1)))}.`;
   switch (situacion) {
-    case "PRUEBA": return "Cuando terminen tus días gratis, eliges si sigues. Nada se borra.";
+    case "PRUEBA": return "Cuando terminen tus días gratis, eliges si sigues, y nada se borra. Si pagas antes, no los pierdes: se suman.";
     case "ACTIVA": return "Todo al día. Si pagas antes de que venza, el tiempo nuevo se suma al que te queda.";
     case "GRACIA": return `Tu tienda sigue funcionando hasta el ${diaYMes(mediodia(cortaEl!))}. Paga antes de ese día para que no quede en pausa.`;
     case "PAUSA": return "Todo sigue guardado. Vuelves a vender y a agregar apenas activemos tu plan.";
@@ -91,6 +92,7 @@ function MiSuscripcion() {
   const { situacion, venceEl } = suscripcion;
   const aviso = data?.aviso ?? null;
   const enRevision = !!aviso && !aviso.noLlego;
+  const gratis = gratisHasta(suscripcion, data?.pagos);
 
   // El pago puede registrarse con esta página abierta: el resto del panel se entera y se agradece
   const cambio = sabido.suscripcion.situacion !== situacion || sabido.suscripcion.venceEl !== venceEl || (!!data && sabido.aviso?.noLlego !== aviso?.noLlego);
@@ -147,7 +149,7 @@ function MiSuscripcion() {
   return (
     <Pagina
       titulo="Suscripción" lateral={grande && ticket && <section aria-label="Pagar" className="flex min-h-0 flex-1 flex-col">{ticket}</section>}
-      detalle={<span className="block max-w-[52ch] lg:pr-44">{explicar(suscripcion, (ajustes?.diasPrueba ?? 0) > 0)}</span>}
+      detalle={<span className="block max-w-[52ch] lg:pr-44">{explicar(suscripcion, (ajustes?.diasPrueba ?? 0) > 0, gratis)}</span>}
     >
       <div className="flex flex-col gap-10">
         {/* En PC el hilo baja desde el borde de la ventana; en el celular, la etiqueta cuelga de la cinta */}
@@ -164,7 +166,7 @@ function MiSuscripcion() {
           </section>
           <div className="lg:-mt-40">
             <span aria-hidden className="relative -mx-4 block h-5 bg-cinta sm:-mx-7 lg:hidden"><span className="marcas absolute inset-x-0 bottom-0 h-2.5" /></span>
-            <Vigencia titulo={actual?.nombre ?? sabido.plan.nombre} suscripcion={suscripcion} hilo="h-16 lg:h-48" desde={6} className="mx-auto" />
+            <Vigencia titulo={actual?.nombre ?? sabido.plan.nombre} suscripcion={suscripcion} conGratis={!!gratis} hilo="h-16 lg:h-48" desde={6} className="mx-auto" />
           </div>
         </div>
 

@@ -31,5 +31,5 @@ export const muestraDe = (color: string) =>
 /** Con qué tela se dibuja una prenda sin foto: la de su color y, si no lo tiene anotado, siempre la misma para el mismo texto. */
 export const telaDe = (color: string | null | undefined, texto: string): Tono => (color && COLORES[color]) || tonoDe(texto);
 
-/** Para sugerir al escribir: se puede poner cualquier otra. */
+/** Las que se eligen de la lista: si una tienda está en otra, la escribe. */
 export const CIUDADES = ["Cochabamba", "Santa Cruz", "La Paz", "El Alto", "Oruro", "Potosí", "Sucre", "Tarija", "Trinidad", "Cobija", "Montero", "Quillacollo", "Sacaba", "Warnes", "Yacuiba", "Riberalta"];
