@@ -24,6 +24,8 @@ function secretoJwt(): string {
 
 export const env = {
   puerto: Number(process.env.PORT) || 4000,
+  /** Cuántos proxies hay entre el visitante y la API (la web, y en el VPS también Traefik y Cloudflare). Sin esto bien puesto, la API no sabe de qué conexión viene cada petición. */
+  trustProxy: Number(process.env.TRUST_PROXY) || 1,
   jwtSecret: secretoJwt(),
   /** Dirección pública de la web: se usa en los enlaces de los correos. */
   webUrl: (process.env.WEB_URL || 'http://localhost:3000').replace(/\/$/, ''),

@@ -20,8 +20,22 @@ const MINUTOS_PIN = 15;
 const venceEn = (minutos: number) => new Date(Date.now() + minutos * 60000);
 
 const frenoEntrada = new Intentos(10, 15, 'Demasiados intentos con esta cuenta.');
-const frenoPin = new Intentos(6, 15, 'Demasiados códigos incorrectos.');
+const frenoIp = new Intentos(30, 15, 'Demasiados intentos desde esta conexión.');
+const frenoPin = new Intentos(7, 15, 'Demasiados códigos incorrectos.');
 const frenoEnvio = new Intentos(4, 15, 'Ya te enviamos varios códigos.');
+const frenoIpEnvio = new Intentos(15, 60, 'Se pidieron demasiados correos desde esta conexión.');
+
+/**
+ * La conexión desde la que llega una petición, pero solo cuando es una IP pública de verdad.
+ * Detrás de la web (y en el VPS, de Cloudflare) hay que ajustar TRUST_PROXY para que llegue bien.
+ * Una IP local o de red interna no distingue a nadie, así que en ese caso no se frena por conexión.
+ */
+function conexionDe(ip?: string | null): string | null {
+  if (!ip) return null;
+  const limpia = ip.replace(/^::ffff:/, '');
+  if (limpia === '::1' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd])/i.test(limpia)) return null;
+  return limpia;
+}
 
 /** Datos del usuario que se leen para mostrarle su perfil. Nunca incluye contraseña ni PIN. */
 const PERFIL = {
@@ -61,8 +75,14 @@ export const sesionService = {
   // ═══════════════════ Entrar ═══════════════════
   // Una sola puerta para todos: clientes, personal de tiendas y super admin.
 
-  async entrar(correo: string, password: string, usuarioId?: string) {
+  async entrar(correo: string, password: string, ip?: string, usuarioId?: string) {
+    // Se cuenta el intento ANTES de comprobar la contraseña: así una ráfaga de intentos
+    // lanzados a la vez no alcanza a colarse antes de que el freno los note.
+    const conexion = conexionDe(ip);
+    frenoEntrada.sumar(correo);
+    if (conexion) frenoIp.sumar(conexion);
     frenoEntrada.revisar(correo);
+    if (conexion) frenoIp.revisar(conexion);
 
     // El mismo correo puede existir en más de una empresa: se prueba la contraseña en cada cuenta.
     const cuentas = await prisma.usuario.findMany({
@@ -72,11 +92,9 @@ export const sesionService = {
     const validas: typeof cuentas = [];
     for (const c of cuentas) if (await comparePassword(password, c.password)) validas.push(c);
 
-    if (!validas.length) {
-      frenoEntrada.sumar(correo);
-      throw new ApiError(401, 'El correo o la contraseña no coinciden');
-    }
+    if (!validas.length) throw new ApiError(401, 'El correo o la contraseña no coinciden');
     frenoEntrada.limpiar(correo);
+    if (conexion) frenoIp.limpiar(conexion);
 
     const activas = validas.filter((c) => c.estado === 'ACTIVO' && (!c.empresa || c.empresa.estado === 'ACTIVO'));
     if (!activas.length) return this.explicarBloqueo(validas[0]);
@@ -155,7 +173,9 @@ export const sesionService = {
 
   // ═══════════════════ Crear cuenta ═══════════════════
 
-  async registrarCliente(d: { correo: string; password: string; nombreCompleto: string }) {
+  async registrarCliente(d: { correo: string; password: string; nombreCompleto: string }, ip?: string) {
+    const conexion = conexionDe(ip);
+    if (conexion) { frenoIpEnvio.sumar(conexion); frenoIpEnvio.revisar(conexion); }
     const existentes = await prisma.usuario.findMany({ where: { correo: mismoCorreo(d.correo), estado: { not: 'CERRADO' } } });
 
     // Quien trabaja en una tienda también puede ser cliente: es otra cuenta, y la del trabajo no se toca.
@@ -182,15 +202,19 @@ export const sesionService = {
     await correoService.pinVerificacion(user.correo, pin, user.nombreCompleto.split(' ')[0]);
   },
 
-  async reenviarVerificacion(correo: string) {
+  async reenviarVerificacion(correo: string, ip?: string) {
+    const conexion = conexionDe(ip);
+    if (conexion) { frenoIpEnvio.sumar(conexion); frenoIpEnvio.revisar(conexion); }
     const user = await prisma.usuario.findFirst({ where: { correo: mismoCorreo(correo), rol: 'CLIENTE', emailVerificado: false } });
     if (user) await this.enviarPinVerificacion(user);
   },
 
   async verificarCorreo(correo: string, pin: string) {
-    frenoPin.revisar(`verificar:${correo}`);
+    const clave = `verificar:${correo}`;
+    frenoPin.sumar(clave); // se cuenta antes de comprobar, para que una ráfaga no se cuele
+    frenoPin.revisar(clave);
     const user = await prisma.usuario.findFirst({ where: { correo: mismoCorreo(correo), rol: 'CLIENTE', emailVerificado: false } });
-    this.exigirPin(`verificar:${correo}`, pin, user?.verificationPin, user?.verificationPinExpires);
+    this.exigirPin(clave, pin, user?.verificationPin, user?.verificationPinExpires);
     return prisma.usuario.update({
       where: { id: user!.id },
       data: { emailVerificado: true, verificationPin: null, verificationPinExpires: null },
@@ -198,11 +222,9 @@ export const sesionService = {
     });
   },
 
+  /** El intento ya quedó contado antes de llamar aquí (se cuenta antes de comprobar el código). */
   exigirPin(clave: string, pin: string, guardado?: string | null, vence?: Date | null) {
-    if (!guardado || !iguales(guardado, pin)) {
-      frenoPin.sumar(clave);
-      throw new ApiError(400, 'El código no es correcto');
-    }
+    if (!guardado || !iguales(guardado, pin)) throw new ApiError(400, 'El código no es correcto');
     if (!vence || vence < new Date()) throw new ApiError(400, 'El código ya venció. Pide uno nuevo.', { codigo: 'PIN_VENCIDO' });
     frenoPin.limpiar(clave);
   },
@@ -210,7 +232,9 @@ export const sesionService = {
   // ═══════════════════ Recuperar contraseña ═══════════════════
 
   /** No dice si el correo existe: eso permitiría averiguar quién tiene cuenta. */
-  async pedirPin(correo: string) {
+  async pedirPin(correo: string, ip?: string) {
+    const conexion = conexionDe(ip);
+    if (conexion) { frenoIpEnvio.sumar(conexion); frenoIpEnvio.revisar(conexion); }
     frenoEnvio.revisar(correo);
     frenoEnvio.sumar(correo);
     const where = { correo: mismoCorreo(correo), estado: 'ACTIVO' as const };
@@ -221,6 +245,7 @@ export const sesionService = {
 
   async verificarPin(correo: string, pin: string) {
     const clave = `recuperar:${correo}`;
+    frenoPin.sumar(clave); // se cuenta antes de comprobar, para que una ráfaga no se cuele
     frenoPin.revisar(clave);
     const user = await prisma.usuario.findFirst({ where: { correo: mismoCorreo(correo), estado: 'ACTIVO', resetPin: { not: null } } });
     this.exigirPin(clave, pin, user?.resetPin, user?.resetPinExpires);

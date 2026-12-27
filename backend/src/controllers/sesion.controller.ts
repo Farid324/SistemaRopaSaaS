@@ -33,7 +33,7 @@ export const sesionController = {
 
   async entrar(req: Request, res: Response) {
     const d = esquemas.entrar.parse(req.body);
-    const r = await sesionService.entrar(d.correo, d.password, d.usuarioId);
+    const r = await sesionService.entrar(d.correo, d.password, req.ip, d.usuarioId);
     if ('elegir' in r) return res.json(r);
     abrirSesion(res, r.cuenta, d.recordar);
     res.json(await sesionService.perfil(r.cuenta.id));
@@ -57,7 +57,7 @@ export const sesionController = {
   },
 
   async registro(req: Request, res: Response) {
-    await sesionService.registrarCliente(esquemas.registro.parse(req.body));
+    await sesionService.registrarCliente(esquemas.registro.parse(req.body), req.ip);
     res.status(201).json({ message: 'Te enviamos un código a tu correo' });
   },
 
@@ -69,12 +69,12 @@ export const sesionController = {
   },
 
   async reenviarCodigo(req: Request, res: Response) {
-    await sesionService.reenviarVerificacion(esquemas.correo.parse(req.body).correo);
+    await sesionService.reenviarVerificacion(esquemas.correo.parse(req.body).correo, req.ip);
     res.json({ message: 'Te enviamos un código nuevo' });
   },
 
   async olvide(req: Request, res: Response) {
-    await sesionService.pedirPin(esquemas.correo.parse(req.body).correo);
+    await sesionService.pedirPin(esquemas.correo.parse(req.body).correo, req.ip);
     res.json({ message: 'Si el correo tiene una cuenta, te llegará un código' });
   },
 

@@ -10,7 +10,7 @@ export function crearApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // la web (Next.js) reenvía aquí las peticiones del navegador
+  app.set('trust proxy', env.trustProxy); // la web (Next.js) reenvía aquí las peticiones del navegador
   if (env.corsOrigenes.length) app.use(cors({ origin: env.corsOrigenes, credentials: true }));
   app.use(express.json({ limit: '8mb' })); // las fotos llegan comprimidas dentro del JSON
 

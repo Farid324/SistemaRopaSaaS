@@ -6,7 +6,7 @@ import { onlyOwners } from '../../shared/middlewares/roleMiddleware';
 
 const router = Router();
 
-router.get('/', sucursalesController.listar);
+router.get('/', onlyOwners, sucursalesController.listar);
 router.post('/', onlyOwners, sucursalesController.crear);
 router.get('/:id/delete-info', onlyOwners, sucursalesController.resumenParaEliminar);
 router.get('/:id/export-data', onlyOwners, sucursalesController.exportar);
