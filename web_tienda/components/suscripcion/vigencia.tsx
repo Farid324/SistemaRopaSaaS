@@ -21,7 +21,7 @@ function caraDe({ situacion, quedan, venceEl }: Suscripcion, suspendida?: boolea
     case "ACTIVA": return { papel: LILA, ...cuenta(dias, "día pagado", "días pagados", "es el último día pagado"), pie: hasta, sello: "Pagado", bien: true };
     case "GRACIA": return { papel: LILA, ...cuenta(dias, "día para pagar", "días para pagar", "es el último día para pagar"), pie: vencio, sello: "Vencido" };
     case "PAUSA": return { papel: BLANCO, grande: "0", frase: "días", pie: vencio, sello: "En pausa" };
-    case "CORTESIA": return { papel: NEGRO, grande: "Bs 0", frase: "De cortesía", pie: "No vence ni se paga" };
+    case "CORTESIA": return { papel: NEGRO, grande: "Bs 0", frase: "Gratis siempre", pie: "No vence ni se paga" };
     case "SIN_ACTIVAR": return { papel: BLANCO, grande: "0", frase: "días", pie: "Se activa con el primer pago" };
   }
 }

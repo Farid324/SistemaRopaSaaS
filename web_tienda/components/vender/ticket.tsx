@@ -4,7 +4,7 @@ import { type Ref, useLayoutEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { Miniatura } from "@/components/prenda/foto-prenda";
 import { PapelVenta, Ranura } from "@/components/panel/impresora";
-import { BotonIcono } from "@/components/ui/boton";
+import { Boton, BotonIcono } from "@/components/ui/boton";
 import { aCobrar, bs, nombrePrenda, unir } from "@/lib/formato";
 import { animar } from "@/lib/movimiento";
 import type { EnVenta, Venta } from "@/lib/tipos";
@@ -58,7 +58,7 @@ export function Ticket({ prendas, venta, tienda, lugar, vendidas, alQuitar, alRe
       <div className="-mt-3 flex min-h-0 flex-1 flex-col overflow-clip px-4 drop-shadow-papel">
         {venta ? <PapelVenta venta={venta} tienda={tienda} /> : (
           <div ref={papel} className="papel max-h-full overflow-y-auto overscroll-contain">
-            <div className="px-5 py-7">
+            <div className="@container px-5 py-7">
               <p className="flex items-baseline justify-between gap-3 border-b border-dashed border-current/40 pb-2.5 text-sm [font-stretch:88%]">
                 <span className="font-bold">{tienda}</span><span className="truncate">{lugar}</span>
               </p>
@@ -67,9 +67,11 @@ export function Ticket({ prendas, venta, tienda, lugar, vendidas, alQuitar, alRe
               ) : (
                 <>
                   {prendas.length > 1 && (
-                    <div className="border-b border-dashed border-current/20 py-1">
-                      <button type="button" aria-expanded={rebajando === "todas"} onClick={() => alternar("todas")} className="enlace mr-9 ml-auto block py-1 text-sm font-semibold tactil:mr-11 tactil:min-h-11">Rebajar a todas</button>
-                      {rebajando === "todas" && <div className="pb-2"><Rebaja prendas={prendas} alRebajar={alRebajar} alCerrar={cerrar} /></div>}
+                    <div className="border-b border-dashed border-current/20 py-2">
+                      <div className="flex justify-end pr-9 tactil:pr-7">
+                        <Boton tamano="chico" aria-expanded={rebajando === "todas"} onClick={() => alternar("todas")} className="aria-expanded:bg-superficie-2">Rebajar a todas</Boton>
+                      </div>
+                      {rebajando === "todas" && <Rebaja prendas={prendas} alRebajar={alRebajar} alCerrar={cerrar} />}
                     </div>
                   )}
                   <ul>
@@ -81,20 +83,23 @@ export function Ticket({ prendas, venta, tienda, lugar, vendidas, alQuitar, alRe
                             <Miniatura prenda={p} className="size-10" />
                             <div className="min-w-0 flex-1 text-sm leading-snug [font-stretch:92%]">
                               <p className={unir("truncate font-semibold", perdida && "line-through")}>{nombrePrenda(p)}</p>
-                              <p className={unir("truncate", perdida ? "font-semibold text-peligro" : "text-tinta-2")}>{perdida ? "Ya se vendió. Quítala para seguir." : `${p.codigo}${p.talla ? `, talla ${p.talla}` : ""}`}</p>
+                              {/* Con esto se comprueba que es la prenda que se tiene en la mano: baja de renglón antes que cortarse */}
+                              <p className={unir("wrap-anywhere", perdida ? "font-semibold text-peligro" : "text-tinta-2")}>
+                                {perdida ? "Ya se vendió. Quítala para seguir." : <>{p.codigo}{p.talla && <>, <span className="inline-block"><span className="@max-2xs:hidden">talla </span>{p.talla}</span></>}</>}
+                              </p>
                               {p.motivo && !perdida && <p className="truncate text-xs">{p.motivo}</p>}
                             </div>
                             {/* El precio es el botón: ahí se mira cuando piden rebaja */}
                             <button
                               type="button" disabled={perdida} aria-expanded={rebajando === p.id} aria-label={`Rebajar ${nombrePrenda(p)} ${p.codigo}, ahora ${bs(aCobrar(p))}`} onClick={() => alternar(p.id)}
-                              className="flex shrink-0 flex-col items-end text-sm leading-snug font-semibold whitespace-nowrap tabular-nums tactil:min-h-11 tactil:justify-center"
+                              className="group flex shrink-0 flex-col items-end text-sm leading-snug font-semibold whitespace-nowrap tabular-nums tactil:min-h-11 tactil:justify-center"
                             >
                               <span>{!!p.rebaja && <s className="mr-1.5 text-xs font-normal opacity-60">{bs(p.precio)}</s>}{bs(aCobrar(p))}</span>
-                              {!perdida && (p.menos ? <span className="rounded-sm bg-acento px-1 text-xs font-bold text-impresion">-{bs(p.menos)}</span> : <span className="enlace text-xs font-medium">Rebajar</span>)}
+                              {!perdida && (p.menos ? <span className="rounded-sm bg-acento px-1 text-xs font-bold text-impresion">-{bs(p.menos)}</span> : <span className="mt-0.5 rounded-control border border-control px-2 py-0.5 text-xs transition-[background-color,transform] duration-150 ease-salir group-active:scale-[0.97] group-hover:bg-superficie-2 group-aria-expanded:bg-superficie-2">Rebajar</span>)}
                             </button>
-                            <BotonIcono etiqueta={`Quitar ${p.tipo} ${p.codigo}`} tamano="chico" onClick={() => alQuitar(p)} className="-mr-2"><XIcon size={16} aria-hidden /></BotonIcono>
+                            <BotonIcono etiqueta={`Quitar ${p.tipo} ${p.codigo}`} tamano="chico" onClick={() => alQuitar(p)} className="-mr-2 tactil:-mx-3"><XIcon size={16} aria-hidden /></BotonIcono>
                           </div>
-                          {rebajando === p.id && <Rebaja prendas={[p]} alRebajar={alRebajar} alCerrar={cerrar} />}
+                          {rebajando === p.id && <Rebaja prendas={[p]} sola={prendas.length === 1} alRebajar={alRebajar} alCerrar={cerrar} />}
                         </li>
                       );
                     })}

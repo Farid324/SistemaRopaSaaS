@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import { revisarVencimientos } from '../src/services/avisos.service';
 import { hoyReloj } from '../src/shared/fechas';
 import { aDia, sumarMeses, suscripcionDe, textoDia } from '../src/shared/suscripcion';
-import { abrir, cerrar, crearEmpresa, crearPrenda, crearUsuario, diaEn, enDias, entrar, Navegador, prisma } from './ayuda';
+import { abrir, cerrar, CLAVE, crearEmpresa, crearPrenda, crearUsuario, diaEn, enDias, entrar, Navegador, prisma } from './ayuda';
 
 before(abrir);
 after(cerrar);
@@ -189,7 +189,7 @@ test('dos pagos registrados a la vez se suman, no se pisan', async () => {
   assert.equal(textoDia((await prisma.empresa.findUniqueOrThrow({ where: { id: empresa.id } })).venceEl!), textoDia(vence));
 });
 
-test('regalar días, dejar de cortesía y ver cuánto entró', async () => {
+test('regalar días, dejar gratis para siempre y ver cuánto entró', async () => {
   const jefe = await superAdmin();
   const { empresa } = await crearEmpresa(undefined, 1, { cobro: 'SIN_ACTIVAR', venceEl: null });
   const ruta = `/api/superadmin/empresas/${empresa.id}`;
@@ -200,10 +200,10 @@ test('regalar días, dejar de cortesía y ver cuánto entró', async () => {
   assert.equal((await jefe.put(`${ruta}/vence`, { venceEl: diaEn(7) })).status, 200);
   assert.deepEqual([(await situacion()).situacion, (await situacion()).quedan], ['PRUEBA', 7]);
 
-  assert.equal((await jefe.put(`${ruta}/cortesia`, { activa: true })).status, 200);
+  assert.equal((await jefe.put(`${ruta}/gratis`, { planId: 'plan-crecimiento', hasta: null })).status, 200);
   assert.deepEqual(await situacion(), { situacion: 'CORTESIA', alDia: true, venceEl: null, cortaEl: null, quedan: null });
   assert.equal((await jefe.put(`${ruta}/vence`, { venceEl: diaEn(7) })).status, 409);
-  await jefe.put(`${ruta}/cortesia`, { activa: false });
+  await jefe.borrar(`${ruta}/gratis`);
   assert.deepEqual([(await situacion()).situacion, (await situacion()).cortaEl], ['ACTIVA', diaEn(5)]);
 
   const antes = (await jefe.get('/api/superadmin/resumen')).datos;
@@ -223,8 +223,124 @@ test('el cobro es solo del super administrador, y la suscripción solo de los du
   assert.equal((await duena.post(`/api/superadmin/empresas/${empresa.id}/pagos`, { meses: 12, monto: 0 })).status, 403);
   assert.equal((await duena.put(`/api/superadmin/empresas/${empresa.id}/vence`, { venceEl: diaEn(900) })).status, 403);
   assert.equal((await duena.put('/api/superadmin/planes/plan-crecimiento', dePlan({ precioBsMensual: 1 }))).status, 403);
+  assert.equal((await duena.put(`/api/superadmin/empresas/${empresa.id}/gratis`, { planId: 'plan-corporativo', hasta: null })).status, 403);
+  assert.equal((await duena.post('/api/superadmin/regalo', regalo())).status, 403);
   assert.equal((await admi.get('/api/panel/suscripcion')).status, 403);
+  assert.equal((await admi.post('/api/panel/suscripcion/aviso', { planId: 'plan-crecimiento', meses: 1 })).status, 403);
   assert.equal((await admi.put('/api/panel/suscripcion/plan', { planId: 'plan-corporativo' })).status, 403);
+});
+
+// ═══════════════════ “Ya pagué” y activar ═══════════════════
+
+const verTienda = async (jefe: Navegador, id: string) => (await jefe.get('/api/superadmin/empresas')).datos.find((e: any) => e.id === id);
+
+test('la tienda avisa que pagó, el super administrador lo ve y la activa', async () => {
+  const jefe = await superAdmin();
+  const { empresa, sucursales: [s], dueno } = await crearEmpresa(undefined, 1, { cobro: 'SIN_ACTIVAR', venceEl: null });
+  const [nav, vende] = [await entrar(dueno.correo), await entrar((await crearUsuario('EMPLEADO', { empresaId: empresa.id, sucursalId: s.id })).correo)];
+  const avisar = (datos: object) => nav.post('/api/panel/suscripcion/aviso', datos);
+  for (const [mal, codigo] of [[{ planId: 'plan-crecimiento', meses: 12 }, 400], [{ planId: 'plan-crecimiento' }, 400], [{ planId: 'plan-semilla', meses: 1 }, 404]] as const) assert.equal((await avisar(mal)).status, codigo);
+
+  const r = await avisar({ planId: 'plan-crecimiento', meses: 3, monto: 1 }); // el monto no lo pone el navegador
+  assert.deepEqual([r.status, r.datos.aviso.monto, r.datos.aviso.plan, r.datos.suscripcion.situacion], [201, 270, 'Plan Crecimiento', 'SIN_ACTIVAR']);
+  const { aviso } = await verTienda(jefe, empresa.id);
+  assert.deepEqual([aviso.planId, aviso.meses, aviso.monto, aviso.quien, aviso.noLlego], ['plan-crecimiento', 3, 270, dueno.nombreCompleto, false]);
+  assert.deepEqual((await nav.get('/api/sesion')).datos.empresa.aviso, { monto: 270, noLlego: false });
+  assert.equal((await vende.get('/api/sesion')).datos.empresa.aviso, null);
+  assert.equal((await nav.post('/api/panel/prendas', { codigo: 'A-1', tipo: 'Falda', precio: 50 })).datos.codigo, 'TIENDA_EN_PAUSA'); // avisar no activa
+
+  // Suspendida y con aviso: activar la deja lista para usar
+  await jefe.put(`/api/superadmin/empresas/${empresa.id}/estado`, { estado: 'BLOQUEADO' });
+  assert.equal((await jefe.post(`/api/superadmin/empresas/${empresa.id}/pagos`, { planId: 'plan-crecimiento', meses: 3, monto: 270 })).status, 201);
+  const activa = await verTienda(jefe, empresa.id);
+  assert.deepEqual([activa.aviso, activa.estado, activa.suscripcion.situacion], [null, 'ACTIVO', 'ACTIVA']);
+  assert.equal((await nav.post('/api/panel/prendas', { codigo: 'A-1', tipo: 'Falda', precio: 50 })).status, 201);
+});
+
+test('si el pago no llegó, el dueño lo sabe y puede volver a avisar o retirarlo', async () => {
+  const jefe = await superAdmin();
+  const { empresa, dueno } = await crearEmpresa(undefined, 4, { planId: 'plan-corporativo' });
+  const nav = await entrar(dueno.correo);
+  const ruta = `/api/superadmin/empresas/${empresa.id}/no-llego`;
+  const avisar = (planId: string) => nav.post('/api/panel/suscripcion/aviso', { planId, meses: 1 });
+  assert.equal((await avisar('plan-crecimiento')).datos.codigo, 'NO_ENTRA_EN_EL_PLAN');
+  assert.equal((await jefe.post(ruta)).status, 409);
+  await avisar('plan-corporativo');
+  assert.equal((await jefe.post(ruta)).status, 200);
+  assert.equal((await nav.get('/api/panel/suscripcion')).datos.aviso.noLlego, true);
+  assert.equal((await avisar('plan-corporativo')).datos.aviso.noLlego, false);
+  assert.equal((await nav.borrar('/api/panel/suscripcion/aviso')).datos.aviso, null);
+});
+
+// ═══════════════════ Gratis ═══════════════════
+
+test('dar gratis hasta un día o para siempre, sin quitarle días a quien pagó', async () => {
+  const jefe = await superAdmin();
+  const { empresa, dueno } = await crearEmpresa(undefined, 1, { venceEl: enDias(20) });
+  const dar = (hasta: string | null, planId = 'plan-crecimiento') => jefe.put(`/api/superadmin/empresas/${empresa.id}/gratis`, { planId, hasta });
+  const s = async () => { const e = await verTienda(jefe, empresa.id); return [e.suscripcion.situacion, e.suscripcion.venceEl, e.plan.id]; };
+  for (const mal of ['2027-02-30', diaEn(0), '2207-02-20']) assert.equal((await dar(mal)).status, 400, mal);
+  assert.equal((await dar(diaEn(20))).status, 409);
+  assert.equal((await dar(diaEn(50), 'plan-corporativo')).status, 200);
+  assert.deepEqual(await s(), ['ACTIVA', diaEn(50), 'plan-corporativo']);
+  assert.equal((await dar(null)).status, 200);
+  assert.deepEqual(await s(), ['CORTESIA', null, 'plan-crecimiento']);
+  assert.equal((await (await entrar(dueno.correo)).post('/api/panel/suscripcion/aviso', { planId: 'plan-crecimiento', meses: 1 })).status, 409);
+  assert.equal((await dar(diaEn(30))).status, 200);
+  assert.deepEqual(await s(), ['PRUEBA', diaEn(30), 'plan-crecimiento']);
+});
+
+const regalo = (datos: object = {}) => ({ correo: `regalo${++numero}@prueba.test`, nombreCompleto: 'Rocío Paz', nombre: 'Modas Rocío', telefono: '70000000', planId: 'plan-crecimiento', hasta: null, ...datos });
+
+test('regalar una tienda a alguien sin cuenta: entra con la contraseña inicial y elige la suya', async () => {
+  const jefe = await superAdmin();
+  const datos = regalo();
+  assert.equal((await jefe.get(`/api/superadmin/regalo?correo=${datos.correo}`)).datos.estado, 'NUEVA');
+  assert.equal((await jefe.post('/api/superadmin/regalo', { ...datos, nombreCompleto: '' })).datos.campo, 'nombreCompleto');
+
+  const varias = await Promise.all([1, 2, 3].map(() => jefe.post('/api/superadmin/regalo', datos))); // tres toques, una tienda
+  assert.deepEqual(varias.map((r) => r.status).sort(), [201, 409, 409]);
+  const { id, clave } = varias.find((r) => r.status === 201)!.datos;
+  assert.match(clave, /^[a-z2-9]{8}$/);
+  assert.equal((await jefe.get(`/api/superadmin/regalo?correo=${datos.correo}`)).datos.tienda.nombre, 'Modas Rocío');
+  assert.equal((await verTienda(jefe, id)).dueno.sinEntrar, true);
+
+  const otra = (await jefe.post(`/api/superadmin/empresas/${id}/clave`)).datos.clave;
+  await assert.rejects(entrar(datos.correo, clave)); // la primera ya no sirve
+  const nav = await entrar(datos.correo, otra);
+  const perfil = (await nav.get('/api/sesion')).datos;
+  assert.deepEqual([perfil.rol, perfil.debeCambiarPass, perfil.empresa.suscripcion.situacion], ['OWNER_PRINCIPAL', true, 'CORTESIA']);
+  assert.equal((await nav.post('/api/sesion/primer-ingreso', { nuevaPassword: otra })).status, 400);
+  assert.equal((await nav.post('/api/sesion/primer-ingreso', { nuevaPassword: 'mi-propia-clave' })).status, 200);
+  assert.equal((await nav.post('/api/panel/prendas', { codigo: 'A-1', tipo: 'Falda', precio: 50 })).status, 201);
+  assert.equal((await verTienda(jefe, id)).dueno.sinEntrar, false);
+  assert.equal((await jefe.post(`/api/superadmin/empresas/${id}/clave`)).status, 409);
+});
+
+test('regalar a quien ya tiene cuenta no le cambia la contraseña; a quien ya tiene tienda, no se puede', async () => {
+  const jefe = await superAdmin();
+  const regalar = async (correo: string) => jefe.post('/api/superadmin/regalo', regalo({ correo, hasta: diaEn(90) }));
+
+  const cliente = await crearUsuario('CLIENTE');
+  assert.equal((await regalar(cliente.correo.toUpperCase())).datos.clave, null);
+  const perfil = (await (await entrar(cliente.correo)).get('/api/sesion')).datos;
+  assert.deepEqual([perfil.nombreCompleto, perfil.empresa.suscripcion.venceEl], [cliente.nombreCompleto, diaEn(90)]);
+  assert.deepEqual([(await regalar(cliente.correo)).status, (await regalar(cliente.correo)).datos.campo], [409, 'correo']);
+
+  // Un registro sin confirmar pudo hacerlo cualquiera: su contraseña deja de servir
+  const dudosa = await crearUsuario('CLIENTE', { emailVerificado: false });
+  const { clave } = (await regalar(dudosa.correo)).datos;
+  await assert.rejects(entrar(dudosa.correo, CLAVE));
+  await entrar(dudosa.correo, clave);
+
+  assert.equal((await regalar((await crearUsuario('CLIENTE', { estado: 'BLOQUEADO' })).correo)).status, 409);
+
+  // Quien trabaja en otra tienda recibe una cuenta aparte, y la del trabajo queda igual
+  const { empresa, sucursales: [s] } = await crearEmpresa();
+  const empleado = await crearUsuario('EMPLEADO', { empresaId: empresa.id, sucursalId: s.id });
+  const nueva = (await regalar(empleado.correo)).datos;
+  assert.equal((await (await entrar(empleado.correo)).get('/api/sesion')).datos.rol, 'EMPLEADO');
+  assert.equal((await (await entrar(empleado.correo, nueva.clave)).get('/api/sesion')).datos.rol, 'OWNER_PRINCIPAL');
 });
 
 // ═══════════════════ Planes ═══════════════════
@@ -279,6 +395,9 @@ test('avisa que se acaba el plan una vez por día, de día, y de la pausa una so
   const crear = async (cobro: 'PRUEBA' | 'PAGADO', dias: number) => (await crearEmpresa(undefined, 1, { cobro, venceEl: enDias(dias) })).empresa.id;
   const [en5, en3, gracia, pausada, vieja] = [await crear('PRUEBA', 5), await crear('PRUEBA', 3), await crear('PAGADO', -1), await crear('PRUEBA', -1), await crear('PRUEBA', -30)];
   const avisadas = async (cuando: Date) => (await revisarVencimientos(cuando)).map((a) => [a.id, a.situacion, a.quedan]).sort();
+
+  // Quien ya mandó su comprobante no recibe un correo de cobro
+  await prisma.avisoPago.create({ data: { empresaId: await crear('PRUEBA', 2), planId: 'plan-crecimiento', meses: 1, monto: 100, quien: 'Rosa' } });
 
   assert.deepEqual(await avisadas(aLas(7)), []); // muy temprano
   assert.deepEqual(await avisadas(aLas(10)), [[en3, 'PRUEBA', 3], [gracia, 'GRACIA', 4], [pausada, 'PAUSA', -1]].sort());

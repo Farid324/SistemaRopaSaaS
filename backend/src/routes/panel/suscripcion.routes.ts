@@ -10,5 +10,7 @@ router.use(onlyOwners);
 
 router.get('/', suscripcionController.ver);
 router.put('/plan', suscripcionController.elegirPlan);
+router.post('/aviso', suscripcionController.avisarPago);
+router.delete('/aviso', suscripcionController.retirarAviso);
 
 export default router;

@@ -74,6 +74,7 @@ const dia = new Intl.DateTimeFormat('es-BO', { dateStyle: 'long', timeZone: 'UTC
 /** "2027-01-24" → "24 de enero de 2027" */
 const fecha = (texto: string) => dia.format(aDia(texto));
 const bs = (monto: number) => `Bs ${new Intl.NumberFormat('es-BO', { minimumFractionDigits: Number.isInteger(monto) ? 0 : 2 }).format(monto)}`;
+const tiempo = (meses: number) => (meses === 1 ? '1 mes' : `${meses} meses`);
 /** Va en un solo texto para que se copie entero con doble clic. */
 const codigo = (pin: string) =>
   cinta(`<td colspan="${CM * 4}" align="center" style="padding:6px 0 18px 10px;font-size:38px;line-height:44px;font-weight:800;letter-spacing:10px">${e(pin)}</td>`);
@@ -216,14 +217,68 @@ export const correoService = {
       plantilla(
         'Recibimos tu pago',
         parrafo(`Gracias. <strong>${e(p.tienda)}</strong> queda pagada hasta el <strong>${fecha(p.hasta)}</strong>.`) +
-          datos([['Plan', p.plan], ['Tiempo', p.meses === 1 ? '1 mes' : `${p.meses} meses`], ['Monto', bs(p.monto)], ['Cubre', `del ${fecha(p.desde)} al ${fecha(p.hasta)}`]]) +
+          datos([['Plan', p.plan], ['Tiempo', tiempo(p.meses)], ['Monto', bs(p.monto)], ['Cubre', `del ${fecha(p.desde)} al ${fecha(p.hasta)}`]]) +
           boton('Ir a mi tienda', '/panel') +
           nota('Este correo es tu constancia de pago. No es una factura.'),
       ),
     );
   },
 
-  baja(correo: string, tienda: string, motivo?: string) {
+  /** Para el Super Admin: una tienda dice que pagó. */
+  pagoAvisado(correo: string, p: { tienda: string; plan: string; meses: number; monto: number; quien: string; telefono: string | null }) {
+    return enviar(
+      correo,
+      `${p.tienda} dice que ya pagó ${bs(p.monto)}`,
+      plantilla(
+        `${p.tienda} dice que ya pagó`,
+        parrafo('Busca su comprobante en tu WhatsApp y revisa que el dinero haya llegado. Si está, activa la tienda.') +
+          datos([['Plan', p.plan], ['Tiempo', tiempo(p.meses)], ['Monto', bs(p.monto)], ['Avisó', p.quien], ...(p.telefono ? ([['WhatsApp', p.telefono]] as [string, string][]) : [])]) +
+          boton('Revisar y activar', '/super-admin'),
+      ),
+    );
+  },
+
+  pagoNoLlego(correo: string, p: { tienda: string; monto: number }) {
+    return enviar(
+      correo,
+      `No encontramos tu pago de ${bs(p.monto)}`,
+      plantilla(
+        'No encontramos tu pago',
+        parrafo(`Buscamos el pago de <strong>${bs(p.monto)}</strong> por <strong>${e(p.tienda)}</strong> y no aparece. Revisa que haya salido de tu cuenta y vuelve a enviar el comprobante.`) +
+          boton('Ver mi plan y cómo pagar', '/panel/suscripcion'),
+      ),
+    );
+  },
+
+  gratis(correo: string, d: { tienda: string; plan: string; hasta: string | null }) {
+    return enviar(
+      correo,
+      `${d.tienda} es gratis ${d.hasta ? `hasta el ${fecha(d.hasta)}` : 'para siempre'}`,
+      plantilla(
+        'Tu tienda es gratis',
+        parrafo(`<strong>${e(d.tienda)}</strong> tiene el ${e(d.plan)} gratis ${d.hasta ? `hasta el <strong>${fecha(d.hasta)}</strong>` : '<strong>para siempre</strong>'}. No tienes que pagar nada.`) +
+          boton('Ir a mi tienda', '/panel'),
+      ),
+    );
+  },
+
+  /** Para quien recibe una tienda regalada. `clave` va solo si no tenía una cuenta en uso. */
+  tiendaRegalada(correo: string, d: { nombre: string; tienda: string; plan: string; hasta: string | null; clave: string | null }) {
+    return enviar(
+      correo,
+      `Ya tienes tu tienda en Wearti: ${d.tienda}`,
+      plantilla(
+        `${d.nombre}, tu tienda ya funciona`,
+        parrafo(`Te abrimos <strong>${e(d.tienda)}</strong> con el ${e(d.plan)}, gratis ${d.hasta ? `hasta el <strong>${fecha(d.hasta)}</strong>` : 'para siempre'}.`) +
+          (d.clave ? parrafo('Entra con estos datos:') + datos([['Correo', correo], ['Contraseña inicial', d.clave]]) : parrafo('Entra con tu correo, como siempre.')) +
+          boton('Entrar a mi tienda', '/entrar') +
+          (d.clave ? nota('El sistema te pedirá elegir otra contraseña la primera vez que entres.') : ''),
+      ),
+    );
+  },
+
+  /** `conCuenta`: también se borró la cuenta de quien la creó. */
+  baja(correo: string, tienda: string, { motivo, conCuenta }: { motivo?: string; conCuenta?: boolean }) {
     return enviar(
       correo,
       `Dimos de baja ${tienda}`,
@@ -231,8 +286,9 @@ export const correoService = {
         `Dimos de baja ${tienda}`,
         parrafo('Se eliminaron sus prendas, sus ventas y las cuentas de su personal.') +
           (motivo ? parrafo(`Este es el motivo: <strong>${e(motivo)}</strong>`) : '') +
-          parrafo('Tu cuenta personal sigue abierta: puedes entrar, ver el catálogo y crear otra tienda cuando quieras.') +
-          boton('Ir a mi cuenta', '/cuenta'),
+          (conCuenta
+            ? parrafo('También se eliminó tu cuenta. Si algún día quieres volver, puedes crear otra con este mismo correo.')
+            : parrafo('Tu cuenta personal sigue abierta: puedes entrar, ver el catálogo y crear otra tienda cuando quieras.') + boton('Ir a mi cuenta', '/cuenta')),
       ),
     );
   },

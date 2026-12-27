@@ -43,7 +43,7 @@ export interface Perfil {
   sucursalId: string | null;
   sucursal: { nombre: string } | null;
   /** `enlace` es el nombre de la tienda en la dirección de su página: "boutique-alameda". */
-  empresa: { nombre: string; enlace: string | null; estado: EstadoGeneral; plan: { id: string; nombre: string; accesoWeb: boolean }; suscripcion: Suscripcion } | null;
+  empresa: { nombre: string; enlace: string | null; estado: EstadoGeneral; plan: { id: string; nombre: string; accesoWeb: boolean }; suscripcion: Suscripcion; aviso: Pick<AvisoPago, "monto" | "noLlego"> | null } | null;
 }
 
 export interface Prenda {
@@ -232,12 +232,25 @@ export interface PagoPlan {
 }
 
 /** El plan de la tienda: cuánto usa, hasta cuándo le alcanza y lo que pagó. Solo para dueños. */
+/** Una tienda dijo que ya pagó. Se borra cuando el Super Admin la activa. */
+export interface AvisoPago {
+  fecha: string;
+  planId: string;
+  plan: string;
+  meses: number;
+  monto: number;
+  quien: string;
+  /** El Super Admin buscó el dinero y no estaba. */
+  noLlego: boolean;
+}
+
 export interface MiPlan {
   plan: Plan;
   uso: Record<Recurso, number>;
   /** null = sin límite */
   limites: Record<Recurso, number | null>;
   suscripcion: Suscripcion;
+  aviso: AvisoPago | null;
   pagos: PagoPlan[];
 }
 
@@ -314,8 +327,18 @@ export interface EmpresaAdmin {
   estado: EstadoGeneral;
   plan: Pick<Plan, "id" | "nombre" | "limitePrendas" | "limiteSucursal" | "limiteEmpleados">;
   suscripcion: Suscripcion;
-  dueno: Pick<Persona, "id" | "nombreCompleto" | "correo" | "telefono" | "ci" | "estado"> | null;
+  aviso: AvisoPago | null;
+  /** `sinEntrar`: todavía tiene la contraseña inicial de una tienda regalada. */
+  dueno: (Pick<Persona, "id" | "nombreCompleto" | "correo" | "telefono" | "ci" | "estado"> & { sinEntrar: boolean }) | null;
   tiene: { sucursales: number; empleados: number; prendas: number; ventas: number; pagos: number };
+}
+
+/** De quién es un correo al que se le quiere dar una tienda. */
+export interface CuentaRegalo {
+  estado: "NUEVA" | "CON_CUENTA" | "CON_TIENDA" | "BLOQUEADA";
+  nombre: string | null;
+  telefono: string | null;
+  tienda: { id: string; nombre: string } | null;
 }
 
 export interface PagoAdmin extends PagoPlan { nota: string | null; registradoPor: string }

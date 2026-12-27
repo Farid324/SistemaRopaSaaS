@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { env } from '../config/env';
 import { sesionService } from '../services/sesion.service';
 import { abrirSesion, cerrarSesion } from '../shared/middlewares/authMiddleware';
-import { ciudad, contrasena, correo, edad, pin, texto, textoOpcional } from '../shared/esquemas';
+import { celular, ciudad, contrasena, correo, edad, pin, texto, textoOpcional } from '../shared/esquemas';
 
 const esquemas = {
   entrar: z.object({ correo, password: z.string({ error: 'Escribe tu contraseña' }).min(1, 'Escribe tu contraseña').max(200), recordar: z.boolean().default(false), usuarioId: z.uuid().optional() }),
@@ -20,8 +20,7 @@ const esquemas = {
   foto: z.object({ foto: z.string().max(3_000_000, 'La foto pesa demasiado').nullable() }),
   negocio: z.object({
     nombre: texto('El nombre de tu tienda', 2, 80),
-    telefono: z.string({ error: 'Escribe tu WhatsApp' }).trim().max(20, 'Ese número es demasiado largo')
-      .refine((t) => /^\+?[\d\s()-]+$/.test(t) && t.replace(/\D/g, '').length >= 8, 'Escribe tu número de celular. Ejemplo: 70000000'),
+    telefono: celular,
     ciudad,
     planId: texto('El plan'),
   }),

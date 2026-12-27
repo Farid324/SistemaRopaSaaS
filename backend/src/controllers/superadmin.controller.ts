@@ -3,9 +3,10 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { ajustesService } from '../services/ajustes.service';
+import { regalosService } from '../services/regalos.service';
 import { superAdminService, TIPOS } from '../services/superadmin.service';
 import { suscripcionesService } from '../services/suscripciones.service';
-import { dia, texto, textoOpcional } from '../shared/esquemas';
+import { celular, correo, dia, texto, textoOpcional } from '../shared/esquemas';
 import { hoyReloj } from '../shared/fechas';
 import { sumarDias, textoDia } from '../shared/suscripcion';
 
@@ -31,7 +32,7 @@ const plan = z.object({
   accesoWeb: z.boolean(),
   novedad: textoOpcional('La novedad', 60).transform((t) => t ?? null),
   visible: z.boolean().default(true),
-}).refine((p) => !p.visible || p.precioBsMensual > 0, { path: ['precioBsMensual'], message: 'Un plan que se ofrece necesita precio. Para que una tienda no pague, ponla de cortesía.' });
+}).refine((p) => !p.visible || p.precioBsMensual > 0, { path: ['precioBsMensual'], message: 'Un plan que se ofrece necesita precio. Para que una tienda no pague, ábrela y toca “Dar gratis”.' });
 
 const pago = z.object({
   planId: texto('El plan').optional(),
@@ -40,11 +41,22 @@ const pago = z.object({
   nota: textoOpcional('La nota', 200),
 });
 
-const vence = z.object({ venceEl: z.iso.date('Elige una fecha') }).refine(
-  // Un año atrás y cinco adelante: fuera de eso es un error al escribir el año
-  ({ venceEl }) => venceEl >= textoDia(sumarDias(hoyReloj(), -366)) && venceEl <= textoDia(sumarDias(hoyReloj(), 1830)),
-  { path: ['venceEl'], message: 'Revisa el año de esa fecha' },
-);
+// Un año atrás y cinco adelante: fuera de eso es un error al escribir el año
+const enDias = (dias: number) => textoDia(sumarDias(hoyReloj(), dias));
+const vence = z.object({ venceEl: z.iso.date('Elige una fecha').refine((d) => d >= enDias(-366) && d <= enDias(1830), 'Revisa el año de esa fecha') });
+
+const gratis = z.object({
+  planId: texto('El plan'),
+  /** null = para siempre. */
+  hasta: z.iso.date('Elige hasta qué día').refine((d) => d > enDias(0), 'Elige una fecha que todavía no llegó').refine((d) => d <= enDias(1830), 'Revisa el año de esa fecha').nullable(),
+});
+
+const regalo = gratis.extend({
+  correo,
+  nombreCompleto: textoOpcional('El nombre', 120),
+  nombre: texto('El nombre de la tienda', 2, 80),
+  telefono: celular,
+});
 
 const consultaUsuarios = z.object({
   buscar: z.string().trim().max(80).optional(),
@@ -110,9 +122,33 @@ export const superAdminController = {
     res.json({ message: 'Fecha cambiada' });
   },
 
-  async cortesia(req: Request, res: Response) {
-    await suscripcionesService.cortesia(id(req), z.object({ activa: z.boolean() }).parse(req.body).activa);
-    res.json({ message: 'Cortesía actualizada' });
+  async noLlego(req: Request, res: Response) {
+    await suscripcionesService.noLlego(id(req));
+    res.json({ message: 'Le avisamos a la tienda' });
+  },
+
+  async darGratis(req: Request, res: Response) {
+    await suscripcionesService.darGratis(id(req), gratis.parse(req.body));
+    res.json({ message: 'La tienda es gratis' });
+  },
+
+  async quitarGratis(req: Request, res: Response) {
+    await suscripcionesService.quitarGratis(id(req));
+    res.json({ message: 'La tienda ya no es gratis' });
+  },
+
+  // ── Regalar una tienda ──
+
+  async quienEs(req: Request, res: Response) {
+    res.json(await regalosService.quienEs(correo.parse(req.query.correo)));
+  },
+
+  async regalar(req: Request, res: Response) {
+    res.status(201).json(await regalosService.regalar(regalo.parse(req.body)));
+  },
+
+  async otraClave(req: Request, res: Response) {
+    res.json(await regalosService.otraClave(id(req)));
   },
 
   // ── Personas ──
@@ -127,9 +163,9 @@ export const superAdminController = {
     res.json({ message: 'Estado actualizado' });
   },
 
-  async eliminarCliente(req: Request, res: Response) {
-    await superAdminService.eliminarCliente(id(req));
-    res.json({ message: 'Cliente eliminado' });
+  async eliminarCuenta(req: Request, res: Response) {
+    await superAdminService.eliminarCuenta(id(req), req.query.conTienda === 'si');
+    res.json({ message: 'Cuenta eliminada' });
   },
 
   // ── Planes y ajustes ──

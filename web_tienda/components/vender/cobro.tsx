@@ -74,7 +74,7 @@ export function Cobro({ total, cantidad, rebajado = 0, cobrando, bloqueado, erro
       {forma === "EFECTIVO" && cantidad > 0 && (
         <div className="mt-3">
           <div className="flex items-end gap-2">
-            <Entrada etiqueta="Recibes" opcional className="flex-1" inputMode="decimal" antes="Bs" value={recibido} alCambiar={setRecibido} onKeyDown={(e) => { if (e.key === "Enter") cobrar(); }} />
+            <Entrada etiqueta="Recibes" opcional className="flex-1 [&>label]:whitespace-nowrap" inputMode="decimal" antes="Bs" value={recibido} alCambiar={setRecibido} onKeyDown={(e) => { if (e.key === "Enter") cobrar(); }} />
             {billetes(total).map((b) => <Boton key={b} onClick={() => setRecibido(String(b))} className="px-3 tabular-nums">{b}</Boton>)}
           </div>
           {(vuelto > 0 || corto) && (

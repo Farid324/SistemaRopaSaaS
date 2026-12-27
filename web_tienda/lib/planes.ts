@@ -35,8 +35,11 @@ export const estadoTienda = (e: Pick<EmpresaAdmin, "estado" | "suscripcion">): E
 /** Dicho de una y de varias, en el orden en que se muestran. */
 export const NOMBRE_ESTADO_TIENDA: Record<EstadoTienda, [string, string]> = {
   ACTIVA: ["Al día", "Al día"], PRUEBA: ["Días gratis", "Días gratis"], GRACIA: ["Vencida", "Vencidas"], PAUSA: ["En pausa", "En pausa"],
-  SIN_ACTIVAR: ["Sin activar", "Sin activar"], CORTESIA: ["De cortesía", "De cortesía"], SUSPENDIDA: ["Suspendida", "Suspendidas"],
+  SIN_ACTIVAR: ["Sin activar", "Sin activar"], CORTESIA: ["Gratis siempre", "Gratis siempre"], SUSPENDIDA: ["Suspendida", "Suspendidas"],
 };
+
+/** Dijo que pagó y falta activarla. */
+export const porActivar = (e: Pick<EmpresaAdmin, "aviso">) => !!e.aviso && !e.aviso.noLlego;
 
 /** Lo que cuesta un plan por ese tiempo. undefined si no se vende así. */
 export const precioDe = (p: Plan, meses: Meses) => p.precios.find((x) => x.meses === meses);

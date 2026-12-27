@@ -30,6 +30,7 @@ La primera vez instala lo que falta, crea `backend/.env`, enciende una base de d
 | `gratis@demo.test` | `demo1234` | Dueña de una tienda en sus días gratis |
 | `vencida@demo.test` | `demo1234` | Dueña de una tienda que se atrasó con el pago |
 | `pausa@demo.test` | `demo1234` | Dueña de una tienda en pausa por no pagar |
+| `activar@demo.test` | `demo1234` | Dueña de una tienda que avisó que pagó y espera que la activen |
 | `admin@sistema.com` | `admin123` | Super administrador: maneja todas las tiendas |
 
 En esas tiendas los días corren de verdad: si pasa una semana, la de días gratis también estará en pausa. Desde el super administrador se le regalan más.
@@ -76,6 +77,14 @@ Una persona puede trabajar en una tienda y ser cliente con el mismo correo. Son 
 
 En **Super Admin** se ve quiénes se registran: cuántos negocios y cuántos clientes hoy, esta semana y este mes, y la lista completa en **Personas**, con el día y la hora.
 
+En la ficha de cada persona está **Eliminar cuenta**. No se puede deshacer:
+
+- **Cliente**: se borra entera.
+- **Quien abrió una tienda**: se borra con su tienda y todo lo que tiene: prendas, ventas, caja, fotos y las cuentas de su equipo. Pide escribir el nombre de la tienda. Para borrar solo la tienda y dejarle la cuenta, es **Tiendas, Dar de baja la tienda**.
+- **Personal de una tienda**: se borran su acceso y sus datos. Lo que vendió y gastó es de la tienda y se queda ahí, con su nombre.
+
+Los pagos que te hizo una tienda no se borran nunca. Con el mismo correo se puede crear otra cuenta, que empieza de cero y con sus días gratis.
+
 ## La caja del día
 
 Muchas tiendas dejan dinero para dar vuelto, y de ahí sale también el almuerzo. En **Panel, Caja**:
@@ -105,13 +114,21 @@ Una tienda nueva empieza con **30 días gratis**, con todo lo que trae el plan q
 | Días gratis o pagada | Todo |
 | Venció y ya pagó alguna vez | Todo, durante 5 días de espera |
 | En pausa | Entrar, mirar, descargar y pagar. No vende, no agrega, y sus prendas salen de la web. Nada se borra |
-| De cortesía | Todo, sin vencer ni pagar. La pones tú |
+| Gratis siempre | Todo, sin vencer ni pagar. La das tú |
 
 El cobro es a mano y el dinero va directo a tu banco:
 
-1. En **Suscripción**, la tienda elige plan y tiempo, paga con tu QR y te manda el comprobante por WhatsApp.
-2. Cuando el dinero está en tu cuenta, entras a **Super Admin, Tiendas**, abres la suya y tocas **Registrar pago**. Le llega un recibo y su fecha se corre sola. Pagar antes no le hace perder días.
-3. Si te equivocaste, el último pago se anula y todo vuelve a como estaba.
+1. En **Suscripción**, la tienda elige plan y tiempo, paga con tu QR y toca **Enviar comprobante**. Se abre tu WhatsApp con el mensaje escrito, y el pago queda anotado “En revisión”. Avisar no activa nada.
+2. La tienda te aparece en **Super Admin, Resumen, Por activar**, con el plan, el tiempo y el monto. Buscas el comprobante, ves que el dinero esté en tu cuenta y tocas **Activar**. Le llega un recibo y su fecha se corre sola. Pagar antes no le hace perder días.
+3. Si el dinero no está, abres la tienda y tocas **No llegó**: se le avisa para que lo revise y vuelva a enviarlo.
+4. Si te equivocaste, el último pago se anula y todo vuelve a como estaba.
+
+Para que funcione, pon tu QR y tu WhatsApp en **Super Admin, Planes**.
+
+### Dar una tienda gratis
+
+- **A alguien que todavía no tiene tienda:** en Resumen o en Tiendas, **Dar una tienda gratis**. Escribes su correo, el nombre de la tienda, su WhatsApp, el plan y por cuánto tiempo. Si no tenía cuenta, se crea con una contraseña inicial y te queda un mensaje listo para mandarle. También se puede desde la ficha de un cliente, en Personas.
+- **A una tienda que ya existe:** abres la tienda y tocas **Dar gratis**. Puede ser para siempre o hasta un día, y se le quita cuando quieras.
 
 El sistema avisa por correo desde tres días antes de vencer.
 
@@ -161,10 +178,18 @@ Todo está en `backend/.env`; `backend/.env.example` explica cada línea.
 | `JWT_SECRET` | Firma las sesiones. Se crea sola la primera vez; no la compartas |
 | `WEB_URL` | Dirección pública de la web, para los enlaces de los correos. Publicada, `https://wearti.com` |
 | `SMTP_USER`, `SMTP_PASS` | Correo de Gmail y su contraseña de aplicación. Sin esto, los códigos salen en la terminal en vez de enviarse |
-| `GOOGLE_CLIENT_ID` | Botón de Google. Vacío lo oculta. En Google Cloud hay que autorizar la dirección de tu web |
+| `GOOGLE_CLIENT_ID` | Botón de Google. Vacío lo oculta. En Google Cloud hay que anotar la dirección de tu web |
 | `SUPERADMIN_CORREO`, `SUPERADMIN_PASSWORD` | Cuenta del super administrador. Se usan una sola vez, al crearla |
 
 **Si ya tenías una base con datos**, pon sus direcciones en `backend/.env`, haz una copia de seguridad y ejecuta `npm run db:push` en `backend/`. Agrega lo que falta sin borrar prendas, ventas ni personas, y las contraseñas anteriores siguen sirviendo. Las tiendas que ya existían empiezan con 30 días gratis: ninguna se corta de golpe. También se les crea la dirección de su página. Las fotos tomadas con la app vieja hay que volver a subirlas: se guardaba su ruta dentro del celular, no la foto. Si Prisma avisa que algo se perdería, no aceptes hasta entender qué es.
+
+## Probar sin dominio ni https
+
+En tu computadora la web abre en `http://localhost:3000`. Los navegadores tratan `localhost` como seguro aunque no tenga `https`: ahí funcionan la sesión, la cámara y Google.
+
+- **Google**: el `GOOGLE_CLIENT_ID` de ejemplo ya acepta `http://localhost:3000`. Solo desde esa dirección: con otro puerto, Google responde “Acceso bloqueado”.
+- **Correos**: sin `SMTP_USER`, el código para confirmar una cuenta sale en la terminal donde corre `npm run dev`.
+- **Desde el celular**: con la dirección del wifi (`http://192.168…`) Wearti abre, pero sin Google ni cámara en vivo. Eso se prueba en el celular cuando la web ya está publicada con `https`.
 
 ## Publicarlo en internet
 
@@ -188,7 +213,7 @@ Antes de abrirlo al público:
 - [ ] Revisa ahí mismo los precios, lo que incluye cada plan y los días gratis.
 - [ ] Configura el correo y prueba un registro completo. Sin correo, nadie recibe su código para crear la cuenta.
 - [ ] Haz revisar `/terminos` por alguien que sepa de leyes. El texto describe lo que hace el sistema; no es asesoría legal.
-- [ ] Autoriza tu dominio en Google Cloud, o deja `GOOGLE_CLIENT_ID` vacío.
+- [ ] En Google Cloud, en **Google Auth Platform**: en **Clients**, agrega `https://wearti.com` a **Authorized JavaScript origins**; en **Branding**, cambia el nombre de la app, que todavía dice “ClickModa App”. Los cambios pueden tardar de 5 minutos a unas horas. Si no usarás Google, deja `GOOGLE_CLIENT_ID` vacío.
 
 ## En el celular
 

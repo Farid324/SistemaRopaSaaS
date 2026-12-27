@@ -29,6 +29,10 @@ export const correo = z
   .regex(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, 'El correo no parece válido. Ejemplo: nombre@correo.com')
   .max(160, 'El correo es demasiado largo');
 
+/** Un WhatsApp que hay que dar sí o sí: el de una tienda. */
+export const celular = z.string({ error: 'Escribe el WhatsApp' }).trim().max(20, 'Ese número es demasiado largo')
+  .refine((t) => /^\+?[\d\s()-]+$/.test(t) && t.replace(/\D/g, '').length >= 8, 'Escribe un número de celular. Ejemplo: 70000000');
+
 export const contrasena = z
   .string({ error: 'La contraseña es obligatoria' })
   .min(6, 'La contraseña debe tener al menos 6 caracteres')

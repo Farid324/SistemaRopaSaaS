@@ -9,7 +9,7 @@ import type { Ajustes } from "@/lib/tipos";
 
 // Cada frase describe lo que el sistema hace hoy. Si cambia cómo se guarda o se muestra un dato,
 // hay que cambiarla aquí, junto con la fecha.
-const ACTUALIZADO = "2026-12-26T12:00:00-04:00";
+const ACTUALIZADO = "2026-12-27T12:00:00-04:00";
 
 export const metadata: Metadata = {
   title: "Términos y privacidad",
@@ -55,7 +55,8 @@ const secciones = (chat: string | null, dias: number, gracia: number): Seccion[]
   ] },
   { id: "borrar", titulo: "Corregir o borrar tus datos", texto: [
     <>Tus datos y tu foto los corriges tú, en <Link href="/cuenta" className="enlace">tu cuenta</Link>.</>,
-    <>Para borrar tu cuenta o tu tienda, {chat ? <a href={chat} target="_blank" rel="noreferrer" className="enlace">escríbenos por WhatsApp</a> : "responde a cualquiera de los correos que te enviamos"}. Si trabajas en una tienda, pídelo a quien la administra.</>,
+    <>Para borrar tu cuenta o tu tienda, {chat ? <a href={chat} target="_blank" rel="noreferrer" className="enlace">escríbenos por WhatsApp</a> : "responde a cualquiera de los correos que te enviamos"}. Si creaste un negocio, borrar tu cuenta borra también tu tienda con todo lo que tiene, menos el registro de los pagos que hizo.</>,
+    "Si trabajas en una tienda, quien la administra puede quitarte el acceso. Si además quieres que se borren tus datos, pídelo igual: solo queda tu nombre en las ventas y los gastos que anotaste, porque son de esa tienda.",
     "Si algo de esto cambia, lo verás en esta página, con la fecha nueva.",
   ] },
 ];

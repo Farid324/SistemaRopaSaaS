@@ -11,6 +11,7 @@ import { ajustesService } from './ajustes.service';
 import { correoService } from './correo.service';
 import { fotosService } from './fotos.service';
 import { planPublico } from './planes.service';
+import { avisoDePago } from './suscripciones.service';
 
 export interface DatosPlan {
   nombre: string;
@@ -46,6 +47,9 @@ const planEditable = (p: PlanSuscripcion & { _count: { empresas: number } }) => 
   tiendas: p._count.empresas,
 });
 
+/** `sinEntrar`: todavía tiene la contraseña inicial de una tienda regalada. */
+const duenoDe = <T extends { ci: string; debeCambiarPass: boolean }>({ debeCambiarPass, ...u }: T) => ({ ...u, ci: ciReal(u.ci), sinEntrar: debeCambiarPass });
+
 async function exigirEmpresa(id: string) {
   const empresa = await prisma.empresa.findUnique({
     where: { id },
@@ -60,6 +64,38 @@ async function exigirUsuario(id: string) {
   if (!usuario || usuario.rol === 'SUPER_ADMIN') throw new ApiError(404, 'No encontramos a esa persona');
   return usuario;
 }
+
+/** Borra una tienda con todo lo suyo. Quien la creó vuelve a ser cliente; con `conCuenta`, su cuenta también se borra. */
+async function borrarTienda({ id, dueno }: Awaited<ReturnType<typeof exigirEmpresa>>, conCuenta = false) {
+  const seQueda = conCuenta ? undefined : dueno?.id;
+  const [prendas, cuentas] = await Promise.all([
+    prisma.prenda.findMany({ where: { empresaId: id, foto: { not: null } }, select: { foto: true } }),
+    prisma.usuario.findMany({ where: { empresaId: id, id: { not: seQueda } }, select: { fotoPerfil: true } }),
+  ]);
+
+  await prisma.$transaction([
+    prisma.pagoVenta.deleteMany({ where: { venta: { empresaId: id } } }),
+    prisma.detalleVenta.deleteMany({ where: { venta: { empresaId: id } } }),
+    prisma.venta.deleteMany({ where: { empresaId: id } }),
+    prisma.prenda.deleteMany({ where: { empresaId: id } }),
+    ...(seQueda
+      ? [prisma.usuario.update({
+          where: { id: seQueda },
+          data: { rol: 'CLIENTE', estado: 'ACTIVO', empresaId: null, sucursalId: null, pruebaUsada: true, sesionVersion: { increment: 1 } },
+        })]
+      : []),
+    prisma.usuario.deleteMany({ where: { empresaId: id } }),
+    prisma.sucursal.deleteMany({ where: { empresaId: id } }),
+    prisma.empresa.delete({ where: { id } }),
+  ]);
+  await fotosService.borrar(...prendas.map((p) => p.foto), ...cuentas.map((c) => c.fotoPerfil));
+}
+
+/** Lo que queda de quien vendió en una tienda ajena cuando se borra su cuenta: su nombre, para esas ventas. */
+const sinSusDatos = (id: string) => ({
+  estado: 'CERRADO', correo: `borrada-${id}`, ci: `BORRADA-${id}`, password: '', telefono: null, edad: null, fotoPerfil: null, googleId: null,
+  sesionVersion: { increment: 1 }, traslados: { deleteMany: {} },
+} satisfies Prisma.UsuarioUpdateInput);
 
 export const superAdminService = {
   async resumen() {
@@ -98,7 +134,8 @@ export const superAdminService = {
         select: {
           id: true, nombre: true, estado: true, fechaRegistro: true, cobro: true, venceEl: true,
           plan: { select: { id: true, nombre: true, limitePrendas: true, limiteSucursal: true, limiteEmpleados: true } },
-          usuarios: { where: { rol: 'OWNER_PRINCIPAL' }, select: { id: true, nombreCompleto: true, correo: true, telefono: true, ci: true, estado: true } },
+          usuarios: { where: { rol: 'OWNER_PRINCIPAL' }, select: { id: true, nombreCompleto: true, correo: true, telefono: true, ci: true, estado: true, debeCambiarPass: true } },
+          aviso: { select: avisoDePago.select },
           _count: {
             select: {
               sucursales: true, ventas: true, pagos: true,
@@ -111,10 +148,11 @@ export const superAdminService = {
       }),
       ajustesService.leer(),
     ]);
-    return empresas.map(({ usuarios: [dueno], cobro, venceEl, _count, ...e }) => ({
+    return empresas.map(({ usuarios: [cuenta], cobro, venceEl, aviso, _count, ...e }) => ({
       ...e,
       suscripcion: suscripcionDe({ cobro, venceEl }, diasGracia),
-      dueno: dueno ? { ...dueno, ci: ciReal(dueno.ci) } : null,
+      aviso: avisoDePago.mostrar(aviso),
+      dueno: cuenta ? duenoDe(cuenta) : null,
       tiene: { sucursales: _count.sucursales, empleados: _count.usuarios, prendas: _count.prendas, ventas: _count.ventas, pagos: _count.pagos },
     }));
   },
@@ -125,29 +163,8 @@ export const superAdminService = {
    */
   async darDeBaja(id: string, motivo?: string) {
     const empresa = await exigirEmpresa(id);
-    const [prendas, personal] = await Promise.all([
-      prisma.prenda.findMany({ where: { empresaId: id, foto: { not: null } }, select: { foto: true } }),
-      prisma.usuario.findMany({ where: { empresaId: id, id: { not: empresa.dueno?.id } }, select: { fotoPerfil: true } }),
-    ]);
-
-    await prisma.$transaction([
-      prisma.pagoVenta.deleteMany({ where: { venta: { empresaId: id } } }),
-      prisma.detalleVenta.deleteMany({ where: { venta: { empresaId: id } } }),
-      prisma.venta.deleteMany({ where: { empresaId: id } }),
-      prisma.prenda.deleteMany({ where: { empresaId: id } }),
-      ...(empresa.dueno
-        ? [prisma.usuario.update({
-            where: { id: empresa.dueno.id },
-            data: { rol: 'CLIENTE', estado: 'ACTIVO', empresaId: null, sucursalId: null, pruebaUsada: true, sesionVersion: { increment: 1 } },
-          })]
-        : []),
-      prisma.usuario.deleteMany({ where: { empresaId: id } }),
-      prisma.sucursal.deleteMany({ where: { empresaId: id } }),
-      prisma.empresa.delete({ where: { id } }),
-    ]);
-
-    await fotosService.borrar(...prendas.map((p) => p.foto), ...personal.map((p) => p.fotoPerfil));
-    if (empresa.dueno) void correoService.baja(empresa.dueno.correo, empresa.nombre, motivo);
+    await borrarTienda(empresa);
+    if (empresa.dueno) void correoService.baja(empresa.dueno.correo, empresa.nombre, { motivo });
   },
 
   /** Suspender corta el acceso de todo el equipo sin borrar nada. */
@@ -237,10 +254,22 @@ export const superAdminService = {
     await prisma.usuario.update({ where: { id }, data: { estado } });
   },
 
-  async eliminarCliente(id: string) {
+  /**
+   * Borra una cuenta con todo lo suyo. La de quien abrió una tienda se va con la tienda entera, y eso hay que
+   * pedirlo (`conTienda`): pudo abrirla mientras alguien miraba su ficha. A quien trabaja en la de otra persona se
+   * le borran el acceso y los datos; lo que vendió y gastó es de esa tienda y se queda, con su nombre.
+   */
+  async eliminarCuenta(id: string, conTienda: boolean) {
     const usuario = await exigirUsuario(id);
-    if (usuario.rol !== 'CLIENTE') throw new ApiError(409, 'Solo se pueden eliminar clientes. El personal se administra desde su tienda.');
-    await prisma.usuario.delete({ where: { id } });
+    if (usuario.rol === 'OWNER_PRINCIPAL' && usuario.empresaId) {
+      const empresa = await exigirEmpresa(usuario.empresaId);
+      if (!conTienda) throw new ApiError(409, `Esta cuenta tiene una tienda, ${empresa.nombre}, que también se borraría. Búscala en Negocios y confírmalo.`);
+      await borrarTienda(empresa, true);
+      void correoService.baja(usuario.correo, empresa.nombre, { conCuenta: true });
+      return;
+    }
+    const { count } = await prisma.usuario.deleteMany({ where: { id, ventasRealizadas: { none: {} }, gastos: { none: {} } } });
+    if (!count) await prisma.usuario.update({ where: { id }, data: sinSusDatos(id) });
     await fotosService.borrar(usuario.fotoPerfil);
   },
 

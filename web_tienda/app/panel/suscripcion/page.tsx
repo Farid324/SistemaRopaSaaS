@@ -10,11 +10,11 @@ import { Ranura } from "@/components/panel/impresora";
 import { Pagina } from "@/components/panel/marco";
 import { useMiPlan } from "@/components/panel/plan";
 import { ElegirPlan } from "@/components/suscripcion/elegir-plan";
-import { TicketPago } from "@/components/suscripcion/ticket-pago";
+import { TicketPago, TicketRevision } from "@/components/suscripcion/ticket-pago";
 import { Vigencia } from "@/components/suscripcion/vigencia";
 import { Boton } from "@/components/ui/boton";
 import { Segmentado } from "@/components/ui/campos";
-import { ErrorCarga, Vacio } from "@/components/ui/estados";
+import { ErrorCarga, Nota, Vacio } from "@/components/ui/estados";
 import { api, mensajeDe } from "@/lib/api";
 import { bs, diaYMes, fechaCorta, mediodia } from "@/lib/formato";
 import { refrescarPanel, useMedia } from "@/lib/ganchos";
@@ -28,9 +28,9 @@ function explicar({ situacion, cortaEl }: DatosSuscripcion, hayDiasGratis: boole
     case "PRUEBA": return "Cuando terminen tus días gratis, eliges si sigues. Nada se borra.";
     case "ACTIVA": return "Todo al día. Si pagas antes de que venza, el tiempo nuevo se suma al que te queda.";
     case "GRACIA": return `Tu tienda sigue funcionando hasta el ${diaYMes(mediodia(cortaEl!))}. Paga antes de ese día para que no quede en pausa.`;
-    case "PAUSA": return "Todo sigue guardado. Vuelves a vender y a agregar apenas registremos tu pago.";
+    case "PAUSA": return "Todo sigue guardado. Vuelves a vender y a agregar apenas activemos tu plan.";
     case "SIN_ACTIVAR": return `Tu tienda ya está creada y empieza con su primer pago.${hayDiasGratis ? " Los días gratis son una sola vez por persona y por número de WhatsApp." : ""}`;
-    case "CORTESIA": return "Tu tienda es de cortesía: no vence y no tienes que pagar nada.";
+    case "CORTESIA": return "Tu tienda es gratis: no vence y no tienes que pagar nada.";
   }
 }
 
@@ -83,19 +83,22 @@ function MiSuscripcion() {
   const [elegido, setElegido] = useState("");
   const [meses, setMeses] = useState(0);
   const [probando, setProbando] = useState(false);
+  const [avisando, setAvisando] = useState(false);
 
   // Mientras llega lo demás, la etiqueta ya se sabe por la sesión
   const sabido = perfil.empresa!;
   const suscripcion = data?.suscripcion ?? sabido.suscripcion;
   const { situacion, venceEl } = suscripcion;
+  const aviso = data?.aviso ?? null;
+  const enRevision = !!aviso && !aviso.noLlego;
 
   // El pago puede registrarse con esta página abierta: el resto del panel se entera y se agradece
-  const cambio = sabido.suscripcion.situacion !== situacion || sabido.suscripcion.venceEl !== venceEl;
+  const cambio = sabido.suscripcion.situacion !== situacion || sabido.suscripcion.venceEl !== venceEl || (!!data && sabido.aviso?.noLlego !== aviso?.noLlego);
   useEffect(() => { if (cambio) void mutate("/sesion"); }, [cambio, mutate]);
   const cuantos = data?.pagos.length;
   const antes = useRef(cuantos);
   useEffect(() => {
-    if (antes.current !== undefined && (cuantos ?? 0) > antes.current) toast.success("Recibimos tu pago. ¡Gracias!");
+    if (antes.current !== undefined && (cuantos ?? 0) > antes.current) toast.success("Recibimos tu pago. Tu tienda está al día");
     antes.current = cuantos;
   }, [cuantos]);
 
@@ -103,8 +106,8 @@ function MiSuscripcion() {
   const problema = (p: Plan) => (p.id === actual?.id ? null : noEntra(p, data!.uso));
   // El plan que ya tiene se puede seguir pagando aunque ya no se ofrezca
   const opciones = actual && planes && (actual.precios.length && !planes.some((p) => p.id === actual.id) ? [actual, ...planes] : planes).filter((p) => p.precios.length);
-  const plan = opciones && [elegido, actual.id].map((id) => opciones.find((p) => p.id === id)).find(Boolean) || opciones?.find((p) => !problema(p));
-  const precio = plan && (plan.precios.find((p) => p.meses === (meses || data!.pagos[0]?.meses)) ?? plan.precios[0]);
+  const plan = opciones && [elegido, aviso?.planId, actual.id].map((id) => opciones.find((p) => p.id === id)).find(Boolean) || opciones?.find((p) => !problema(p));
+  const precio = plan && (plan.precios.find((p) => p.meses === (meses || aviso?.meses || data!.pagos[0]?.meses)) ?? plan.precios[0]);
   const paga = situacion !== "CORTESIA";
 
   async function probar(p: Plan) {
@@ -121,8 +124,24 @@ function MiSuscripcion() {
     }
   }
 
-  const ticket = paga && (plan && precio && ajustes ? (
-    <TicketPago plan={plan} precio={precio} hasta={pagadaHasta(suscripcion, precio.meses)} ajustes={ajustes} tienda={tienda} quien={perfil.nombreCompleto} />
+  /** Decir que ya pagó, o retirarlo. */
+  async function avisar(pago: { planId: string; meses: number } | null) {
+    setAvisando(true);
+    try {
+      await recargar(api<MiPlan>("/panel/suscripcion/aviso", pago ? "POST" : "DELETE", pago ?? undefined, { keepalive: true }), { revalidate: false });
+      void mutate("/sesion");
+      if (pago) toast.success("Listo, ahora revisamos tu pago");
+    } catch (e) {
+      toast.error(mensajeDe(e));
+    } finally {
+      setAvisando(false);
+    }
+  }
+
+  const ticket = paga && (enRevision ? (
+    <TicketRevision aviso={aviso} tienda={tienda} quien={perfil.nombreCompleto} numero={ajustes?.whatsapp ?? null} retirando={avisando} alRetirar={() => void avisar(null)} />
+  ) : plan && precio && ajustes ? (
+    <TicketPago plan={plan} precio={precio} hasta={pagadaHasta(suscripcion, precio.meses)} ajustes={ajustes} tienda={tienda} quien={perfil.nombreCompleto} avisando={avisando} alAvisar={() => void avisar({ planId: plan.id, meses: precio.meses })} />
   ) : <Ranura />);
 
   return (
@@ -149,8 +168,14 @@ function MiSuscripcion() {
           </div>
         </div>
 
-        {paga && (
+        {enRevision ? (
           <section aria-labelledby="pagar">
+            <h2 id="pagar" className="text-lg font-bold">Estamos revisando tu pago</h2>
+            <p className="mt-0.5 max-w-[60ch] text-tinta-2">Cuando veamos los {bs(aviso.monto)} en la cuenta, activamos {tiempo(aviso.meses)} de {aviso.plan} y te llega un correo. {suscripcion.alDia ? "Mientras tanto, tu tienda sigue funcionando." : "Desde ese momento puedes vender."}</p>
+          </section>
+        ) : paga && (
+          <section aria-labelledby="pagar">
+            {aviso && <Nota tono="peligro" className="mb-5">No encontramos tu pago de {bs(aviso.monto)}. Revisa que haya salido de tu cuenta y vuelve a enviar el comprobante.</Nota>}
             <h2 id="pagar" className="text-lg font-bold">{TITULO[situacion]}</h2>
             <p className="mt-0.5 mb-4 text-tinta-2">No hay cobros automáticos: pagas solo cuando quieres seguir.</p>
             {opciones && data ? (

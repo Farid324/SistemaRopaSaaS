@@ -25,6 +25,8 @@ export async function revisarVencimientos(ahora = new Date()) {
       estado: 'ACTIVO', cobro: { in: ['PRUEBA', 'PAGADO'] },
       venceEl: { gte: sumarDias(hoy, -diasGracia - DIAS_TARDE), lte: sumarDias(hoy, DIAS_ANTES) },
       OR: [{ avisadaEl: null }, { avisadaEl: { lt: hoy } }],
+      // A quien ya mandó su comprobante no se le cobra mientras se revisa
+      NOT: { aviso: { is: { noLlego: false } } },
     },
     select: { id: true, nombre: true, cobro: true, venceEl: true, avisadaEl: true },
   });

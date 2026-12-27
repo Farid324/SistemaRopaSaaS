@@ -4,24 +4,30 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import useSWR from "swr";
 import { CaretRightIcon, QrCodeIcon, ReceiptIcon, SealCheckIcon, StorefrontIcon, UserIcon, UserPlusIcon } from "@phosphor-icons/react";
-import { FichaTienda } from "@/components/admin/ficha-tienda";
+import { type Abierta, FichaTienda } from "@/components/admin/ficha-tienda";
+import { PorActivar } from "@/components/admin/por-activar";
+import { BotonRegalar } from "@/components/admin/regalar";
 import { Rodante } from "@/components/cinta/rodante";
 import { Barras } from "@/components/graficos/barras";
 import { Pagina } from "@/components/panel/marco";
 import { ErrorCarga, Huesos, Nota, Renglon, Vacio } from "@/components/ui/estados";
 import { InsigniaTienda } from "@/components/ui/insignias";
 import { consulta } from "@/lib/api";
-import { bs, cuantas, diaDe, diaYMes, fechaCorta, hora, hoy, mediodia, mesDelAnio, numero, sumarDias } from "@/lib/formato";
+import { bs, cuantas, diaDe, diaYMes, fechaCorta, hora, mediodia, mesDelAnio, numero, queDia } from "@/lib/formato";
 import { PERIODOS } from "@/lib/periodos";
-import { type EstadoTienda, NOMBRE_ESTADO_TIENDA, tiempo } from "@/lib/planes";
+import { type EstadoTienda, NOMBRE_ESTADO_TIENDA, porActivar, tiempo } from "@/lib/planes";
 import type { Ajustes, EmpresaAdmin, PlanAdmin, ResumenAdmin, Suscripcion } from "@/lib/tipos";
 
 /** Con cuántos días de anticipación una tienda aparece en "Por cobrar". */
 const ANTES = { PRUEBA: 5, ACTIVA: 7 };
-const porCobrar = ({ estado, suscripcion: { situacion, quedan } }: EmpresaAdmin) =>
-  estado === "ACTIVO" && (situacion === "GRACIA" || ((situacion === "PRUEBA" || situacion === "ACTIVA") && quedan! <= ANTES[situacion]));
+const porCobrar = (e: EmpresaAdmin) => {
+  const { situacion, quedan } = e.suscripcion;
+  return e.estado === "ACTIVO" && !porActivar(e) && (situacion === "GRACIA" || situacion === "SIN_ACTIVAR" || ((situacion === "PRUEBA" || situacion === "ACTIVA") && quedan! <= ANTES[situacion]));
+};
+const desdeCuando = (e: EmpresaAdmin) => e.suscripcion.venceEl ?? diaDe(e.fechaRegistro);
 
 function cuando({ situacion, quedan, venceEl }: Suscripcion): string {
+  if (situacion === "SIN_ACTIVAR") return "Falta su primer pago";
   if (situacion === "GRACIA") return `Venció el ${diaYMes(mediodia(venceEl!))}`;
   const falta = quedan === 0 ? "hoy" : quedan === 1 ? "mañana" : `en ${quedan} días`;
   return situacion === "PRUEBA" ? `Sus días gratis terminan ${falta}` : `Vence ${falta}`;
@@ -42,7 +48,6 @@ function Fila({ alAbrir, href, icono, titulo, detalle, children }: { alAbrir?: (
 
 const CUANDO = ["hoy", "semana", "mes"] as const;
 const personas = (filtros: Record<string, string>) => `/super-admin/personas${consulta(filtros)}`;
-const queDia = (fecha: string) => ({ [hoy()]: "Hoy", [sumarDias(hoy(), -1)]: "Ayer" })[diaDe(fecha)] ?? fechaCorta(fecha);
 
 /** Quiénes llegan a Wearti: cuántos negocios y clientes nuevos, y los últimos con su día y hora. Cada número lleva a su lista. */
 function Registros({ registros }: { registros?: ResumenAdmin["registros"] }) {
@@ -94,18 +99,21 @@ export default function Resumen() {
   const { data: empresas } = useSWR<EmpresaAdmin[]>("/superadmin/empresas", { refreshInterval: 120_000 });
   const { data: planes = [] } = useSWR<PlanAdmin[]>("/superadmin/planes");
   const { data: ajustes } = useSWR<Ajustes>("/tienda/ajustes");
-  const [abierta, setAbierta] = useState<string | null>(null);
+  const [abierta, setAbierta] = useState<Abierta | null>(null);
+  const abrir = (id: string) => setAbierta({ id, modo: "ver" });
 
   const mes = data?.cobros.at(-1);
-  const deudoras = empresas?.filter(porCobrar).sort((a, b) => a.suscripcion.venceEl!.localeCompare(b.suscripcion.venceEl!));
+  const deudoras = empresas?.filter(porCobrar).sort((a, b) => desdeCuando(a).localeCompare(desdeCuando(b)));
   const mayor = Math.max(...(data?.planes ?? []).map((p) => p.tiendas), 1);
   const falta = ajustes && [!ajustes.qr && "el QR", !ajustes.whatsapp && "tu WhatsApp"].filter(Boolean).join(" y ");
 
   if (error && !data) return <Pagina titulo="Resumen"><div className="panel"><ErrorCarga error={error} reintentar={() => void mutate()} /></div></Pagina>;
   return (
-    <Pagina titulo="Resumen">
+    <Pagina titulo="Resumen" acciones={<BotonRegalar />}>
       {falta && <Nota tono="aviso" className="mb-5" icono={<QrCodeIcon size={18} aria-hidden />}>Falta {falta} para que las tiendas sepan cómo pagarte. <Link href="/super-admin/planes#cobro" transitionTypes={["abajo"]} className="font-semibold underline underline-offset-2">Ponerlo ahora</Link></Nota>}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <PorActivar empresas={empresas} alAbrir={abrir} alActivar={(id) => setAbierta({ id, modo: "activar" })} />
+
         <section className="panel flex flex-col p-5 lg:col-span-7" aria-labelledby="cobrado">
           <h2 id="cobrado" className="font-semibold text-tinta-2">Cobrado en {mes ? mesDelAnio(mediodia(mes.desde)).split(" ")[0] : "el mes"}</h2>
           {mes ? <p className="mt-1 -ml-1 text-[clamp(2.5rem,5vw,3.75rem)] leading-none font-extrabold tracking-[-0.04em] [font-stretch:125%]"><Rodante texto={bs(mes.monto)} /></p> : <div className="hueso mt-1 h-[1em] w-[4em] text-[clamp(2.5rem,5vw,3.75rem)]" />}
@@ -125,7 +133,7 @@ export default function Resumen() {
           ) : (
             <ul className="divide-y divide-linea">
               {deudoras.map((e) => (
-                <Fila key={e.id} alAbrir={() => setAbierta(e.id)} titulo={e.nombre} detalle={cuando(e.suscripcion)}>
+                <Fila key={e.id} alAbrir={() => abrir(e.id)} titulo={e.nombre} detalle={cuando(e.suscripcion)}>
                   <span className="shrink-0 text-right text-sm text-tinta-2">{e.plan.nombre}</span>
                   <CaretRightIcon size={18} className="shrink-0 text-tinta-2" aria-hidden />
                 </Fila>
@@ -139,11 +147,11 @@ export default function Resumen() {
         <section className="panel overflow-clip lg:col-span-6" aria-labelledby="ultimos">
           <h2 id="ultimos" className="border-b border-linea px-5 py-4 text-lg font-bold">Últimos pagos</h2>
           {!data ? <Huesos filas={4} /> : data.ultimosPagos.length === 0 ? (
-            <Vacio icono={<ReceiptIcon size={40} aria-hidden />} titulo="Todavía no hay pagos">Abre una tienda y toca Registrar pago cuando el dinero llegue a tu cuenta.</Vacio>
+            <Vacio icono={<ReceiptIcon size={40} aria-hidden />} titulo="Todavía no hay pagos">Cuando actives una tienda, su pago aparece aquí.</Vacio>
           ) : (
             <ul className="divide-y divide-linea">
               {data.ultimosPagos.map((p) => (
-                <Fila key={p.id} alAbrir={p.empresaId ? () => setAbierta(p.empresaId) : undefined} titulo={p.tienda} detalle={`${p.plan}, ${tiempo(p.meses)}`}>
+                <Fila key={p.id} alAbrir={p.empresaId ? () => abrir(p.empresaId!) : undefined} titulo={p.tienda} detalle={`${p.plan}, ${tiempo(p.meses)}`}>
                   <span className="shrink-0 text-right"><span className="block text-base font-bold tabular-nums">{bs(p.monto)}</span><span className="block text-sm text-tinta-2">{fechaCorta(p.fecha)}</span></span>
                 </Fila>
               ))}
@@ -184,7 +192,7 @@ export default function Resumen() {
           )}
         </section>
       </div>
-      <FichaTienda empresa={empresas?.find((e) => e.id === abierta) ?? null} planes={planes} alCerrar={() => setAbierta(null)} />
+      <FichaTienda empresas={empresas} abierta={abierta} planes={planes} alCambiar={setAbierta} />
     </Pagina>
   );
 }

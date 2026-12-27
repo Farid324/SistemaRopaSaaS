@@ -13,7 +13,7 @@ La mayoría son mujeres, y también lo usan hombres: ni los colores ni las palab
 - **Quien vende en el mostrador** (cargo Empleada/o): tiene a un cliente delante y una prenda en la mano. Necesita encontrarla o escanearla, cobrar y seguir. Muchas veces le piden rebaja en ese momento, y del dinero de la caja sale también su almuerzo. PC de tienda con mouse y teclado, a veces lector USB, a veces el celular.
 - **Quien administra una sucursal** (cargo Administrador/a): carga prendas nuevas, corrige precios y rebajas, controla a su personal.
 - **Quien tiene la tienda** (Dueña/o principal o Co-dueña/o): mira cuánto se vendió hoy y en cada sucursal, saca reportes, crea sucursales y personal, mueve a alguien de una sucursal a otra, exporta e importa su inventario.
-- **Quien administra la plataforma** (Super Admin): ve quiénes se registran, como cliente o con un negocio, registra los pagos que le llegan, cambia el precio, la rebaja y lo que trae cada plan, regala días, suspende o da de baja tiendas, y mantiene el QR y el WhatsApp de cobro.
+- **Quien administra la plataforma** (Super Admin): ve quiénes se registran, como cliente o con un negocio, activa las tiendas que pagan, abre tiendas gratis para otras personas, cambia el precio, la rebaja y lo que trae cada plan, regala días, suspende o da de baja tiendas, elimina cuentas, y mantiene el QR y el WhatsApp de cobro.
 - **Quien compra o quiere abrir su tienda** (público): mira las prendas de todas las tiendas o la página de una sola, busca por talla, color, precio o ciudad y escribe por WhatsApp, con o sin cuenta. Desde su cuenta de cliente crea su negocio cuando quiere.
 
 ## Product Purpose
@@ -41,6 +41,7 @@ Cada prenda es única. No se manejan cantidades por modelo: cada pieza tiene su 
 - Cargos: Super Admin, Dueña/o principal, Co-dueña/o, Administrador/a, Empleada/o, Cliente.
 - Primero la cuenta, después el negocio: todos entran como cliente, y “Crear mi negocio” convierte esa cuenta en la principal de la tienda, sin pagar nada y sin esperar aprobación.
 - El mismo correo puede tener una cuenta de trabajo y una de cliente: quien vende en una tienda también compra en otras.
+- Eliminar una cuenta se lleva todo lo suyo: la de quien abrió una tienda, también la tienda. Lo que alguien del personal vendió y gastó es de la tienda donde trabajó, y se queda con su nombre. Los pagos a la plataforma no se borran.
 - Rebaja al vender: a una prenda o a todas, con el motivo opcional. No cambia el precio de la etiqueta; la venta guarda cuánto se bajó y por qué.
 - Caja por sucursal y por día: cambio, más ventas en efectivo, menos gastos. Dice cuánto tiene que haber; no pide contar el dinero ni cierra la caja, y no es contabilidad.
 - Cambiar a alguien de sucursal no toca sus ventas: cada una queda con quien la hizo y donde se hizo. Esa persona las ve juntas y separadas, quien administra ve las de su sucursal, y los dueños, todas.
@@ -48,7 +49,7 @@ Cada prenda es única. No se manejan cantidades por modelo: cada pieza tiene su 
 - Planes: Crecimiento (Bs 100 al mes, 3 sucursales, 10 empleados, 3.000 prendas por vender) y Corporativo (Bs 250 al mes, sin límite de sucursales ni empleados, 15.000 prendas por vender). Los dos con tienda en la web. Son los valores de inicio: el Super Admin cambia precios, rebajas, límites y días gratis desde el sistema.
 - Cada tienda tiene su página pública, con dirección propia (`/tiendas/nombre-de-la-tienda`). Sus prendas salen también en el catálogo de todas. El color, para quién es cada prenda y la ciudad son opcionales y sirven para encontrarla.
 - El límite de prendas cuenta las que están por vender; las vendidas no ocupan lugar.
-- Cobro manual: la tienda paga por QR, manda el comprobante por WhatsApp y el Super Admin registra el pago. No hay cobros automáticos ni con tarjeta.
+- Cobro manual: la tienda paga por QR, manda el comprobante por WhatsApp, queda “En revisión” y el Super Admin la activa cuando ve el dinero. No hay cobros automáticos ni con tarjeta.
 - Si no paga, la tienda queda en pausa: puede entrar, mirar, descargar y pagar, pero no vender ni agregar. Nada se borra. Quien ya pagó alguna vez tiene 5 días de espera antes de la pausa.
 - No emite facturas del SIAT: el comprobante lo dice. No hay carrito de compra online ni envíos: eso no existe y no se promete.
 - Paquetes: `backend/` (Express + Prisma + PostgreSQL) y `web_tienda/` (Next.js 16). La app móvil fue reemplazada por el panel web.

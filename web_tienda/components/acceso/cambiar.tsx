@@ -9,8 +9,8 @@ import { salir } from "@/lib/sesion";
 import type { Perfil } from "@/lib/tipos";
 import { Titulo, useEntrada, useEnvioAcceso } from "./marco";
 
-/** Primer ingreso del personal: entró con su CI y debe elegir su propia contraseña. */
-export function Cambiar({ nombre }: { nombre: string }) {
+/** Primer ingreso: el personal entró con su CI, y quien recibió una tienda, con la contraseña que le dieron. */
+export function Cambiar({ nombre, conCi }: { nombre: string; conCi: boolean }) {
   const entro = useEntrada();
   const { enviando, errores, marcar, corregir, enviar } = useEnvioAcceso();
   const [nueva, setNueva] = useState("");
@@ -21,7 +21,7 @@ export function Cambiar({ nombre }: { nombre: string }) {
   }
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
-      <Titulo detalle="Entraste con tu CI, que otras personas conocen. Desde ahora usa una contraseña que solo sepas tú.">Hola, {nombre}. Elige tu contraseña</Titulo>
+      <Titulo detalle={`Entraste con ${conCi ? "tu CI, que otras personas conocen" : "la contraseña que te dieron"}. Desde ahora usa una contraseña que solo sepas tú.`}>Hola, {nombre}. Elige tu contraseña</Titulo>
       {errores.general && <Nota tono="peligro" className="mb-4">{errores.general}</Nota>}
       <Clave etiqueta="Contraseña nueva" name="password" autoFocus autoComplete="new-password" value={nueva} alCambiar={(t) => { setNueva(t); corregir("nuevaPassword", "general"); }} error={errores.nuevaPassword} ayuda="Al menos 6 caracteres." />
       <Boton type="submit" variante="primario" tamano="grande" ancho cargando={enviando} className="mt-6">Guardar y entrar</Boton>

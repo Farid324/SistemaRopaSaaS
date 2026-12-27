@@ -164,6 +164,79 @@ test('dar de baja una tienda borra sus datos, conserva sus pagos y devuelve la c
   assert.deepEqual([perfil.rol, perfil.estado, perfil.empresaId, perfil.sucursalId], ['CLIENTE', 'ACTIVO', null, null]);
 });
 
+test('eliminar la cuenta de quien tiene un negocio borra también el negocio, y nada de los demás', async () => {
+  const jefe = await entrar((await crearUsuario('SUPER_ADMIN')).correo);
+  const { empresa, sucursales: [s1, s2], dueno } = await crearEmpresa();
+  const otra = await crearEmpresa();
+  await crearPrenda(otra.empresa.id, otra.sucursales[0].id);
+  const empleado = await crearUsuario('EMPLEADO', { empresaId: empresa.id, sucursalId: s1.id });
+  const duena = await entrar(dueno.correo);
+  const { fotoPerfil } = (await duena.put('/api/sesion/foto', { foto: PIXEL })).datos;
+  const prenda = (await duena.post('/api/panel/prendas', { codigo: 'BORRAR-1', tipoCodigo: 'MANUAL', tipo: 'Blusa', estado: 'NUEVO', precio: 100, foto: PIXEL, sucursalId: s1.id })).datos;
+  assert.equal((await (await entrar(empleado.correo)).post('/api/panel/ventas', { prendaIds: [prenda.id] })).status, 201);
+  assert.equal((await duena.post('/api/panel/caja/gastos', { monto: 5, motivo: 'Agua', sucursalId: s1.id })).status, 201);
+  assert.equal((await duena.put('/api/panel/caja/cambio', { monto: 100, sucursalId: s1.id })).status, 200);
+  assert.equal((await duena.put(`/api/panel/usuarios/${empleado.id}/sucursal`, { sucursalId: s2.id })).status, 200);
+  const pago = (await jefe.post(`/api/superadmin/empresas/${empresa.id}/pagos`, { meses: 1, monto: 100 })).datos;
+  // La misma persona trabaja en otra tienda con el mismo correo: es otra cuenta
+  const suTrabajo = await crearUsuario('EMPLEADO', { correo: dueno.correo, empresaId: otra.empresa.id, sucursalId: otra.sucursales[0].id });
+
+  const deLaTienda = { where: { empresaId: empresa.id } };
+  const contar = () => Promise.all([
+    prisma.empresa.count({ where: { id: empresa.id } }), prisma.usuario.count({ where: { id: { in: [dueno.id, empleado.id] } } }), prisma.sucursal.count(deLaTienda),
+    prisma.prenda.count(deLaTienda), prisma.venta.count(deLaTienda), prisma.gasto.count(deLaTienda), prisma.traslado.count({ where: { usuarioId: empleado.id } }),
+  ]);
+  // Si no se pide con la tienda, no se toca nada: pudo abrirla mientras alguien miraba su ficha
+  const sinAvisar = await jefe.borrar(`/api/superadmin/usuarios/${dueno.id}`);
+  assert.deepEqual([sinAvisar.status, sinAvisar.datos.message.includes(empresa.nombre), await contar()], [409, true, [1, 2, 2, 1, 1, 1, 1]]);
+  assert.equal((await jefe.borrar(`/api/superadmin/usuarios/${dueno.id}?conTienda=si`)).status, 200);
+  assert.deepEqual(await contar(), [0, 0, 0, 0, 0, 0, 0]);
+  for (const foto of [prenda.foto, fotoPerfil]) assert.equal((await jefe.get(foto)).status, 404);
+  assert.equal((await duena.get('/api/sesion')).status, 401);
+
+  const guardado = await prisma.pagoPlan.findUniqueOrThrow({ where: { id: pago.id } });
+  assert.deepEqual([guardado.empresaId, guardado.tienda, guardado.monto], [null, empresa.nombre, 100]);
+  assert.equal(await prisma.prenda.count({ where: { empresaId: otra.empresa.id } }), 1);
+  assert.equal((await (await entrar(dueno.correo)).get('/api/sesion')).datos.id, suTrabajo.id);
+
+  // Con el mismo correo puede empezar de cero
+  assert.equal((await new Navegador().post('/api/sesion/registro', { nombreCompleto: 'Otra vez', correo: dueno.correo, password: CLAVE })).status, 201);
+});
+
+test('eliminar a alguien del equipo borra sus datos sin cambiar las ventas ni la caja de la tienda', async () => {
+  const elJefe = await crearUsuario('SUPER_ADMIN');
+  const jefe = await entrar(elJefe.correo);
+  const { empresa, sucursales: [s1, s2], dueno } = await crearEmpresa();
+  const puesto = { empresaId: empresa.id, sucursalId: s1.id };
+  const nombre = `Rosa ${process.pid}`;
+  const vendio = await crearUsuario('EMPLEADO', { ...puesto, nombreCompleto: nombre, telefono: '70000000', edad: 30, googleId: `google-${process.pid}` });
+  const nuevo = await crearUsuario('EMPLEADO', puesto);
+  const duena = await entrar(dueno.correo);
+  const rosa = await entrar(vendio.correo);
+  assert.equal((await rosa.post('/api/panel/ventas', { prendaIds: [(await crearPrenda(empresa.id, s1.id, { precio: 90 })).id] })).status, 201);
+  assert.equal((await rosa.post('/api/panel/caja/gastos', { monto: 12, motivo: 'Almuerzo' })).status, 201);
+  assert.equal((await duena.put(`/api/panel/usuarios/${vendio.id}/sucursal`, { sucursalId: s2.id })).status, 200);
+
+  const mirar = async () => [(await duena.get('/api/panel/ventas')).datos, (await duena.get(`/api/panel/caja?sucursalId=${s1.id}`)).datos];
+  const antes = await mirar();
+  assert.deepEqual([antes[0].items[0].vendedor.nombreCompleto, antes[0].resumen.ingresos], [nombre, 90]);
+  assert.equal((await duena.borrar(`/api/superadmin/usuarios/${nuevo.id}`)).status, 403);
+  for (const { id } of [vendio, nuevo]) assert.equal((await jefe.borrar(`/api/superadmin/usuarios/${id}`)).status, 200);
+  assert.deepEqual(await mirar(), antes);
+
+  assert.equal(await prisma.usuario.count({ where: { id: nuevo.id } }), 0);
+  const queda = await prisma.usuario.findUniqueOrThrow({ where: { id: vendio.id }, include: { traslados: true } });
+  assert.deepEqual([queda.nombreCompleto, queda.estado, queda.telefono, queda.edad, queda.googleId, queda.password, queda.traslados], [nombre, 'CERRADO', null, null, null, '', []]);
+  assert.ok(queda.correo !== vendio.correo && queda.ci !== vendio.ci);
+  assert.equal((await rosa.get('/api/sesion')).status, 401);
+  assert.equal((await new Navegador().post('/api/sesion/entrar', { correo: vendio.correo, password: CLAVE })).status, 401);
+  assert.equal((await jefe.get(`/api/superadmin/usuarios?buscar=${encodeURIComponent(nombre)}`)).datos.total, 0);
+  // Su tienda puede volver a agregarla
+  assert.equal((await duena.post('/api/panel/usuarios', { nombreCompleto: nombre, ci: vendio.ci, correo: vendio.correo, rol: 'EMPLEADO', sucursalId: s1.id, permisoEditarPrendas: false })).status, 201);
+
+  assert.equal((await jefe.borrar(`/api/superadmin/usuarios/${elJefe.id}?conTienda=si`)).status, 404); // la cuenta del super administrador no se borra desde aquí
+});
+
 test('suspender una tienda, cambiar su plan, y administrar personas', async () => {
   const { empresa, dueno } = await crearEmpresa();
   const jefe = await entrar((await crearUsuario('SUPER_ADMIN')).correo);
@@ -176,9 +249,9 @@ test('suspender una tienda, cambiar su plan, y administrar personas', async () =
 
   const cliente = await crearUsuario('CLIENTE');
   assert.equal((await jefe.get(`/api/superadmin/usuarios?buscar=${encodeURIComponent(cliente.correo)}`)).datos.total, 1);
-  assert.equal((await jefe.borrar(`/api/superadmin/usuarios/${dueno.id}`)).status, 409);
   assert.equal((await jefe.put(`/api/superadmin/usuarios/${cliente.id}/estado`, { estado: 'BLOQUEADO' })).status, 200);
   assert.equal((await jefe.borrar(`/api/superadmin/usuarios/${cliente.id}`)).status, 200);
+  assert.equal(await prisma.usuario.count({ where: { id: cliente.id } }), 0);
 });
 
 test('el super administrador ve quiénes se registran, como cliente o como negocio', async () => {

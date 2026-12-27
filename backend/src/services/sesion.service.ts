@@ -7,13 +7,14 @@ import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { ApiError } from '../shared/errores';
 import { hoyReloj } from '../shared/fechas';
-import { ciReal, isOwnerRole } from '../shared/helpers';
+import { ciReal, isOwnerRole, mismoCorreo } from '../shared/helpers';
 import { Intentos } from '../shared/intentos';
 import { sumarDias, suscripcionDe } from '../shared/suscripcion';
 import { ajustesService } from './ajustes.service';
 import { correoService } from './correo.service';
 import { fotosService } from './fotos.service';
-import { enlaceLibre } from './tienda.service';
+import { superAdmins } from './suscripciones.service';
+import { abrirTienda } from './tienda.service';
 
 const MINUTOS_PIN = 15;
 const venceEn = (minutos: number) => new Date(Date.now() + minutos * 60000);
@@ -28,19 +29,20 @@ const PERFIL = {
   fechaIngreso: true, fotoPerfil: true, rol: true, estado: true, debeCambiarPass: true,
   permisoEditarPrendas: true, pruebaUsada: true, empresaId: true, sucursalId: true,
   sucursal: { select: { nombre: true } },
-  empresa: { select: { nombre: true, enlace: true, estado: true, cobro: true, venceEl: true, plan: { select: { id: true, nombre: true, accesoWeb: true } } } },
+  empresa: { select: { nombre: true, enlace: true, estado: true, cobro: true, venceEl: true, plan: { select: { id: true, nombre: true, accesoWeb: true } }, aviso: { select: { monto: true, noLlego: true } } } },
 } satisfies Prisma.UsuarioSelect;
 
 /** El perfil como lo ve el navegador. Hasta cuándo está pagada la tienda solo lo saben sus dueños. */
 async function mostrarPerfil(u: Prisma.UsuarioGetPayload<{ select: typeof PERFIL }>) {
   const perfil = { ...u, ci: ciReal(u.ci) };
   if (!u.empresa) return { ...perfil, empresa: null };
-  const { cobro, venceEl, ...empresa } = u.empresa;
+  const { cobro, venceEl, aviso, ...empresa } = u.empresa;
   const suscripcion = suscripcionDe({ cobro, venceEl }, (await ajustesService.leer()).diasGracia);
-  return { ...perfil, empresa: { ...empresa, suscripcion: isOwnerRole(u.rol) ? suscripcion : { ...suscripcion, venceEl: null, cortaEl: null, quedan: null } } };
+  return {
+    ...perfil,
+    empresa: isOwnerRole(u.rol) ? { ...empresa, suscripcion, aviso } : { ...empresa, suscripcion: { ...suscripcion, venceEl: null, cortaEl: null, quedan: null }, aviso: null },
+  };
 }
-
-const mismoCorreo = (correo: string) => ({ equals: correo, mode: 'insensitive' as const });
 
 async function cambiarContrasena(userId: string, nueva: string, extra: Prisma.UsuarioUpdateInput = {}) {
   // Subir sesionVersion cierra todas las sesiones abiertas de esa persona.
@@ -238,7 +240,7 @@ export const sesionService = {
   async primerIngreso(userId: string, nueva: string) {
     const user = await prisma.usuario.findUniqueOrThrow({ where: { id: userId } });
     if (!user.debeCambiarPass) throw new ApiError(400, 'Tu contraseña ya fue cambiada. Cámbiala desde tu perfil.');
-    if (nueva === user.ci) throw new ApiError(400, 'Elige una contraseña distinta a tu CI');
+    if (await comparePassword(nueva, user.password)) throw new ApiError(400, 'Elige una contraseña distinta a la que te dieron');
     return cambiarContrasena(userId, nueva, { debeCambiarPass: false });
   },
 
@@ -288,15 +290,10 @@ export const sesionService = {
         SELECT 1 FROM "Sucursal" WHERE right(regexp_replace("telefono", '[^0-9]', '', 'g'), 8) = ${d.telefono.replace(/\D/g, '').slice(-8)} LIMIT 1`;
       const conPrueba = diasPrueba > 0 && !pruebaUsada && !mismoNumero;
 
-      // De a una: dos tiendas con el mismo nombre no pueden quedarse con la misma dirección
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('enlace'))`;
-      const empresa = await tx.empresa.create({
-        data: { nombre: d.nombre, enlace: await enlaceLibre(d.nombre, tx), planId: plan.id, ...(conPrueba ? { cobro: 'PRUEBA', venceEl: sumarDias(hoyReloj(), diasPrueba) } : { cobro: 'SIN_ACTIVAR' }) },
-      });
-      const sucursal = await tx.sucursal.create({ data: { nombre: 'Casa matriz', empresaId: empresa.id, telefono: d.telefono, ciudad: d.ciudad } });
+      const empresa = await abrirTienda(tx, d, conPrueba ? { cobro: 'PRUEBA', venceEl: sumarDias(hoyReloj(), diasPrueba) } : { cobro: 'SIN_ACTIVAR' });
       return tx.usuario.update({
         where: { id: userId },
-        data: { empresaId: empresa.id, sucursalId: sucursal.id, telefono: d.telefono, pruebaUsada: pruebaUsada || conPrueba },
+        data: { empresaId: empresa.id, sucursalId: empresa.sucursalId, telefono: d.telefono, pruebaUsada: pruebaUsada || conPrueba },
         select: PERFIL,
       });
     });
@@ -307,11 +304,10 @@ export const sesionService = {
   },
 
   async avisarNegocioNuevo(dueno: Awaited<ReturnType<typeof mostrarPerfil>>, plan: string) {
-    const jefes = await prisma.usuario.findMany({ where: { rol: 'SUPER_ADMIN', estado: 'ACTIVO' }, select: { correo: true } });
     const tienda = dueno.empresa!.nombre;
     await Promise.all([
       correoService.negocioCreado(dueno.correo, { nombre: dueno.nombreCompleto.split(' ')[0], tienda, venceEl: dueno.empresa!.suscripcion.venceEl }),
-      ...jefes.map((j) => correoService.negocioNuevo(j.correo, { tienda, plan, dueno: dueno.nombreCompleto, correo: dueno.correo, telefono: dueno.telefono ?? '' })),
+      ...(await superAdmins()).map((c) => correoService.negocioNuevo(c, { tienda, plan, dueno: dueno.nombreCompleto, correo: dueno.correo, telefono: dueno.telefono ?? '' })),
     ]);
   },
 };

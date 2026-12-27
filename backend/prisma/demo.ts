@@ -241,6 +241,10 @@ async function cobros() {
   if (await falta('pausa@demo.test')) {
     await tiendaChica({ nombre: 'Doble Costura', duena: 'Elena Paz', correo: 'pausa@demo.test', telefono: '70020003', ciudad: 'Cochabamba', diasAbierta: 36, prendas: 9, empresa: { cobro: 'PRUEBA', venceEl: sumarDias(hoy, -6) } });
   }
+  if (await falta('activar@demo.test')) {
+    const lucero = await tiendaChica({ nombre: 'Casa Lucero', duena: 'Rosa Medina', correo: 'activar@demo.test', telefono: '70020004', ciudad: 'Sucre', diasAbierta: 1, prendas: 0, empresa: { cobro: 'SIN_ACTIVAR' } });
+    await prisma.avisoPago.create({ data: { empresaId: lucero.id, planId: 'plan-crecimiento', meses: 3, monto: 270, quien: 'Rosa Medina' } });
+  }
 }
 
 /** A las tiendas de ejemplo cargadas antes les faltan la ciudad, el color y para quién es cada prenda. */

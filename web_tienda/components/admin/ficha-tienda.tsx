@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { TrashIcon, WhatsappLogoIcon } from "@phosphor-icons/react";
+import { GiftIcon, HandWavingIcon, ReceiptIcon, TrashIcon, WhatsappLogoIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Medida } from "@/components/cinta/medida";
 import { Vigencia } from "@/components/suscripcion/vigencia";
@@ -10,19 +10,25 @@ import { Boton, claseBoton } from "@/components/ui/boton";
 import { Cajon } from "@/components/ui/cajon";
 import { Entrada, Interruptor, Selector } from "@/components/ui/campos";
 import { useConfirmar } from "@/components/ui/confirmar";
-import { Nota } from "@/components/ui/estados";
+import { Huesos, Nota } from "@/components/ui/estados";
 import { api, mensajeDe } from "@/lib/api";
 import { whatsapp } from "@/lib/enlaces";
-import { bs, cuantas, diaYMes, fechaCorta, hoy, mediodia, sumarDias, unir } from "@/lib/formato";
+import { bs, cuantas, diaYMes, fechaCompleta, fechaCorta, hoy, mediodia, sumarDias, unir } from "@/lib/formato";
 import { refrescarAdmin, useEnvio } from "@/lib/ganchos";
-import { limiteDe, noEntra, tiempo } from "@/lib/planes";
+import { limiteDe, noEntra, porActivar, tiempo } from "@/lib/planes";
 import type { EmpresaAdmin, PagoAdmin, PlanAdmin } from "@/lib/tipos";
 import { type DatosPago, FormPago } from "./form-pago";
+import { type DatosGratis, FormGratis } from "./gratis";
+import { invitacion, MensajeListo } from "./mensaje";
+import { cuandoAviso } from "./por-activar";
+
+/** Qué tienda está abierta, y si se mira, se activa o se deja gratis. */
+export interface Abierta { id: string; modo: "ver" | "activar" | "gratis" }
 
 /** Mensaje listo para mandar al dueño: dice cómo va su plan. */
 function recordatorio({ nombre, dueno, suscripcion: { situacion, venceEl } }: EmpresaAdmin): string {
   const dia = venceEl && diaYMes(mediodia(venceEl));
-  const dicho = { PRUEBA: `Tus días gratis terminan el ${dia}.`, ACTIVA: `Tu plan está pagado hasta el ${dia}.`, GRACIA: `Tu plan venció el ${dia}.`, PAUSA: `Tu tienda está en pausa desde que terminó tu plan, el ${dia}.`, SIN_ACTIVAR: "Tu tienda está lista y se activa con tu primer pago.", CORTESIA: "" }[situacion];
+  const dicho = { PRUEBA: `Tus días gratis terminan el ${dia}.`, ACTIVA: `Tu plan está pagado hasta el ${dia}.`, GRACIA: `Tu plan venció el ${dia}.`, PAUSA: `Tu tienda está en pausa desde que terminó tu plan, el ${dia}.`, SIN_ACTIVAR: "Tu tienda está lista y se activa con tu primer pago.", CORTESIA: "Tu tienda es gratis: no vence y no tienes que pagar nada." }[situacion];
   return `Hola ${dueno?.nombreCompleto.split(" ")[0] ?? ""}, te escribo de Wearti por ${nombre}. ${dicho}`.trim();
 }
 
@@ -39,13 +45,16 @@ function Vencimiento({ empresa: e, ocupada, alGuardar }: { empresa: EmpresaAdmin
 }
 
 /** Todo sobre una tienda: cómo va con su plan, lo que pagó y lo que se puede decidir sobre ella. */
-export function FichaTienda({ empresa: e, planes, alCerrar }: { empresa: EmpresaAdmin | null; planes: PlanAdmin[]; alCerrar: () => void }) {
+export function FichaTienda({ empresas, abierta, planes, alCambiar }: { empresas?: EmpresaAdmin[]; abierta: Abierta | null; planes: PlanAdmin[]; alCambiar: (a: Abierta | null) => void }) {
+  const e = empresas?.find((x) => x.id === abierta?.id) ?? null;
+  const modo = abierta?.modo ?? "ver";
   const confirmar = useConfirmar();
   const envio = useEnvio();
   const [ocupada, setOcupada] = useState(false);
-  const [pagando, setPagando] = useState(false);
+  const [nueva, setNueva] = useState<{ id: string; clave: string } | null>(null); // la contraseña inicial recién creada
   const { data: pagos } = useSWR<PagoAdmin[]>(e && `/superadmin/empresas/${e.id}/pagos`, { keepPreviousData: false });
-  const cerrar = () => { setPagando(false); alCerrar(); };
+  const ir = (a: Abierta["modo"]) => { envio.marcar({}); if (e) alCambiar({ id: e.id, modo: a }); };
+  const cerrar = () => { setNueva(null); envio.marcar({}); alCambiar(null); };
 
   async function hacer(tarea: () => Promise<unknown>, listo: string) {
     setOcupada(true);
@@ -62,10 +71,30 @@ export function FichaTienda({ empresa: e, planes, alCerrar }: { empresa: Empresa
     }
   }
   async function registrar(d: DatosPago) {
-    if (!e || !(await envio.enviar(() => api(`/superadmin/empresas/${e.id}/pagos`, "POST", d))).ok) return;
+    if (!e) return;
+    const r = await envio.enviar(() => api<{ hasta: string }>(`/superadmin/empresas/${e.id}/pagos`, "POST", d));
+    if (!r.ok) return;
     refrescarAdmin();
-    setPagando(false);
-    toast.success(`Pago de ${bs(d.monto)} registrado`);
+    ir("ver");
+    toast.success(`${e.nombre} está activa hasta el ${fechaCompleta(mediodia(r.valor.hasta))}`);
+  }
+  async function noLlego() {
+    if (!e?.aviso || !(await confirmar({ titulo: `¿No llegó el pago de ${bs(e.aviso.monto)}?`, detalle: `Le avisamos a ${e.nombre} que no lo encontramos, para que lo revise y vuelva a enviar el comprobante.`, accion: "Avisar que no llegó" }))) return;
+    await hacer(() => api(`/superadmin/empresas/${e.id}/no-llego`, "POST"), `Le avisamos a ${e.nombre}`);
+  }
+  async function darGratis(g: DatosGratis) {
+    if (!e || !(await envio.enviar(() => api(`/superadmin/empresas/${e.id}/gratis`, "PUT", g))).ok) return;
+    refrescarAdmin();
+    ir("ver");
+    toast.success(g.hasta ? `${e.nombre} es gratis hasta el ${fechaCompleta(mediodia(g.hasta))}` : `${e.nombre} es gratis para siempre`);
+  }
+  async function quitarGratis() {
+    if (!e || !(await confirmar({ titulo: `¿Quitarle lo gratis a ${e.nombre}?`, detalle: "Su plan vence hoy. Le quedan los días de espera para pagar antes de quedar en pausa.", accion: "Quitar lo gratis" }))) return;
+    await hacer(() => api(`/superadmin/empresas/${e.id}/gratis`, "DELETE"), `${e.nombre} ya no es gratis`);
+  }
+  async function otraClave() {
+    if (!e) return;
+    await hacer(async () => setNueva({ id: e.id, ...(await api<{ clave: string }>(`/superadmin/empresas/${e.id}/clave`, "POST")) }), "Contraseña lista. La anterior ya no sirve");
   }
   async function anular(p: PagoAdmin) {
     if (!(await confirmar({ titulo: `¿Anular el pago de ${bs(p.monto)}?`, detalle: "La tienda vuelve al plan y a la fecha que tenía antes de ese pago. No le avisamos al dueño.", accion: "Anular pago", peligro: true }))) return;
@@ -86,39 +115,56 @@ export function FichaTienda({ empresa: e, planes, alCerrar }: { empresa: Empresa
     if (!si && !(await confirmar({ titulo: `¿Suspender ${e.nombre}?`, detalle: "Nadie de su equipo podrá entrar y sus prendas dejan de verse en la web. No se borra nada: puedes reactivarla cuando quieras.", accion: "Suspender tienda", peligro: true }))) return;
     await hacer(() => api(`/superadmin/empresas/${e.id}/estado`, "PUT", { estado: si ? "ACTIVO" : "BLOQUEADO" }), si ? `${e.nombre} reactivada` : `${e.nombre} suspendida`);
   }
-  async function cambiarCortesia(activa: boolean) {
-    if (!e) return;
-    if (!activa && !(await confirmar({ titulo: `¿Quitar la cortesía a ${e.nombre}?`, detalle: "Su plan vence hoy. Le quedan los días de espera para pagar antes de quedar en pausa.", accion: "Quitar cortesía" }))) return;
-    await hacer(() => api(`/superadmin/empresas/${e.id}/cortesia`, "PUT", { activa }), activa ? `${e.nombre} ya no paga ni vence` : "Cortesía quitada");
-  }
   async function darDeBaja() {
     if (!e || !(await confirmar({
       titulo: `¿Dar de baja ${e.nombre}?`, accion: "Borrar tienda", peligro: true, escribir: e.nombre,
-      detalle: <>Se borran para siempre sus prendas, {cuantas(e.tiene.ventas, "venta")} y las cuentas de su equipo. Quien la creó conserva la suya como cliente, y los pagos siguen en tus cuentas. Si solo quieres cortar el acceso, suspéndela.</>,
+      detalle: <>Se borran para siempre sus prendas, {cuantas(e.tiene.ventas, "venta")} y las cuentas de su equipo. Quien la creó se queda con su cuenta de cliente: si también quieres borrarla, hazlo desde Personas. Los pagos siguen en tus cuentas. Si solo quieres cortar el acceso, suspéndela.</>,
     }))) return;
     if (await hacer(() => api(`/superadmin/empresas/${e.id}/baja`, "POST", {}), `${e.nombre} dada de baja`)) cerrar();
   }
 
   const d = e?.dueno;
   const chat = e && whatsapp(d?.telefono, recordatorio(e));
+  const primerNombre = d?.nombreCompleto.split(" ")[0] ?? "";
+  const situacion = e?.suscripcion.situacion;
+  const activar = situacion === "ACTIVA" || situacion === "GRACIA" ? "Renovar" : "Activar";
   return (
     <Cajon
-      abierto={!!e} alCerrar={cerrar} titulo={e ? (pagando ? `Pago de ${e.nombre}` : e.nombre) : ""} descripcion={e && (pagando ? "Regístralo cuando el dinero ya esté en tu cuenta." : `Creada el ${fechaCorta(e.fechaRegistro)}`)}
-      pie={e && (pagando ? (
+      abierto={!!e} alCerrar={cerrar} titulo={e ? { ver: e.nombre, activar: `${activar} ${e.nombre}`, gratis: `Dar gratis ${e.nombre}` }[modo] : ""}
+      descripcion={e && { ver: `Creada el ${fechaCorta(e.fechaRegistro)}`, activar: "Hazlo cuando el dinero ya esté en tu cuenta.", gratis: "No paga nada durante el tiempo que elijas. Le avisamos por correo." }[modo]}
+      pie={e && (modo === "ver" ? (
         <>
-          <Boton onClick={() => setPagando(false)}>Volver</Boton>
-          <Boton type="submit" form="pago" variante="primario" cargando={envio.enviando}>Registrar pago</Boton>
+          {situacion === "CORTESIA" ? <Boton disabled={ocupada} onClick={() => void quitarGratis()}>Quitar lo gratis</Boton> : <Boton icono={<GiftIcon size={18} aria-hidden />} disabled={ocupada} onClick={() => ir("gratis")}>Dar gratis</Boton>}
+          <Boton variante="primario" disabled={ocupada} onClick={() => ir("activar")}>{activar} plan</Boton>
         </>
       ) : (
         <>
-          <Boton variante="borrar" className="mr-auto" icono={<TrashIcon size={18} aria-hidden />} disabled={ocupada} onClick={() => void darDeBaja()}>Dar de baja</Boton>
-          <Boton variante="primario" disabled={ocupada || !planes.length} onClick={() => setPagando(true)}>Registrar pago</Boton>
+          <Boton onClick={() => ir("ver")}>Volver</Boton>
+          <Boton type="submit" form={modo === "activar" ? "pago" : "gratis"} variante="primario" disabled={!planes.length} cargando={envio.enviando}>{modo === "activar" ? `${activar} tienda` : "Dar gratis"}</Boton>
         </>
       ))}
     >
-      {e && (pagando ? <FormPago empresa={e} planes={planes} envio={envio} alEnviar={(datos) => void registrar(datos)} /> : (
+      {e && (modo !== "ver" ? (!planes.length ? <Huesos filas={4} /> : modo === "activar" ? <FormPago empresa={e} planes={planes} envio={envio} alEnviar={(datos) => void registrar(datos)} /> : <FormGratis empresa={e} planes={planes} envio={envio} alEnviar={(g) => void darGratis(g)} />) : (
         <div className="space-y-6">
           <div className="-mt-5 overflow-x-clip pb-6"><Vigencia key={e.id} titulo={e.nombre} detalle={e.plan.nombre} suscripcion={e.suscripcion} suspendida={e.estado !== "ACTIVO"} className="mx-auto" /></div>
+
+          {e.aviso && (
+            <section className="rounded-control bg-superficie-2 p-4">
+              <h3 className="flex items-center gap-2 font-bold"><ReceiptIcon size={18} className="shrink-0" aria-hidden />{porActivar(e) ? `Dice que ya pagó ${bs(e.aviso.monto)}` : `Su pago de ${bs(e.aviso.monto)} no llegó`}</h3>
+              <p className="mt-1 text-sm text-tinta-2">{tiempo(e.aviso.meses)} de {e.aviso.plan}. {porActivar(e) ? `${cuandoAviso(e.aviso)}, ${e.aviso.quien}. Busca el comprobante en tu WhatsApp y actívala.` : "Ya le avisamos. Si vuelve a enviar el comprobante, aparece otra vez en “Por activar”."}</p>
+              {porActivar(e) && <Boton tamano="chico" className="mt-3" disabled={ocupada} onClick={() => void noLlego()}>No llegó</Boton>}
+            </section>
+          )}
+          {d?.sinEntrar && (
+            <section>
+              <h3 className="flex items-center gap-2 font-bold"><HandWavingIcon size={18} aria-hidden />{primerNombre} todavía no entró</h3>
+              {nueva?.id === e.id ? (
+                <><p className="mt-1 mb-3 text-tinta-2">Mándale este mensaje. La contraseña se muestra solo ahora.</p><MensajeListo telefono={d.telefono} texto={invitacion({ nombre: d.nombreCompleto, tienda: e.nombre, correo: d.correo, clave: nueva.clave })} /></>
+              ) : (
+                <><p className="mt-1 mb-3 text-tinta-2">Si perdió su contraseña inicial, crea otra y mándasela.</p><Boton tamano="chico" disabled={ocupada} onClick={() => void otraClave()}>Crear otra contraseña</Boton></>
+              )}
+            </section>
+          )}
 
           {d ? (
             <section>
@@ -165,8 +211,8 @@ export function FichaTienda({ empresa: e, planes, alCerrar }: { empresa: Empresa
             <h3 className="font-bold">Su plan y su acceso</h3>
             <Selector etiqueta="Plan" value={e.plan.id} disabled={ocupada} alCambiar={(id) => void cambiarPlan(id)} opciones={planes.length ? planes.map((p) => ({ valor: p.id, texto: p.visible ? p.nombre : `${p.nombre} (ya no se ofrece)` })) : [{ valor: e.plan.id, texto: e.plan.nombre }]} />
             {e.suscripcion.situacion !== "CORTESIA" && <Vencimiento key={e.suscripcion.venceEl} empresa={e} ocupada={ocupada} alGuardar={(venceEl) => void hacer(() => api(`/superadmin/empresas/${e.id}/vence`, "PUT", { venceEl }), "Fecha cambiada")} />}
-            <Interruptor etiqueta="De cortesía" ayuda="No vence ni paga, y conserva los límites de su plan." disabled={ocupada} activo={e.suscripcion.situacion === "CORTESIA"} alCambiar={(si) => void cambiarCortesia(si)} />
             <Interruptor etiqueta="Tienda activa" ayuda="Si la apagas, nadie de su equipo puede entrar. No se borra nada." disabled={ocupada} activo={e.estado === "ACTIVO"} alCambiar={(si) => void cambiarAcceso(si)} />
+            <Boton variante="borrar" className="-ml-4" icono={<TrashIcon size={18} aria-hidden />} disabled={ocupada} onClick={() => void darDeBaja()}>Dar de baja la tienda</Boton>
           </section>
         </div>
       ))}

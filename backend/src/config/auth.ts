@@ -61,3 +61,9 @@ export function iguales(a: string, b: string): boolean {
 export function generarPin(): string {
   return crypto.randomInt(100000, 1000000).toString();
 }
+
+/** Contraseña inicial para entregarle a alguien. Sin letras ni números que se confundan al leerlos, como la o y el cero. */
+export function generarClave(): string {
+  const claras = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 8 }, () => claras[crypto.randomInt(claras.length)]).join('');
+}

@@ -2,41 +2,44 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { StorefrontIcon } from "@phosphor-icons/react";
-import { FichaTienda } from "@/components/admin/ficha-tienda";
+import { ReceiptIcon, StorefrontIcon } from "@phosphor-icons/react";
+import { type Abierta, FichaTienda } from "@/components/admin/ficha-tienda";
+import { BotonRegalar } from "@/components/admin/regalar";
 import { Pagina } from "@/components/panel/marco";
 import { Boton } from "@/components/ui/boton";
 import { Buscador, Segmentado, Selector } from "@/components/ui/campos";
 import { ErrorCarga, Huesos, Vacio } from "@/components/ui/estados";
-import { InsigniaTienda } from "@/components/ui/insignias";
+import { Insignia, InsigniaTienda } from "@/components/ui/insignias";
 import { fechaCorta, mediodia, numero } from "@/lib/formato";
 import { useFiltros } from "@/lib/ganchos";
-import { type EstadoTienda, estadoTienda, NOMBRE_ESTADO_TIENDA } from "@/lib/planes";
+import { type EstadoTienda, estadoTienda, NOMBRE_ESTADO_TIENDA, porActivar } from "@/lib/planes";
 import type { EmpresaAdmin, PlanAdmin } from "@/lib/tipos";
 
 const FILTROS = { estado: "", plan: "", buscar: "" };
+const POR_ACTIVAR = "POR_ACTIVAR";
 const plano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function Tiendas() {
   const { valores: f, cambiar, hayFiltros, limpiar } = useFiltros(FILTROS);
   const { data, error, mutate } = useSWR<EmpresaAdmin[]>("/superadmin/empresas");
   const { data: planes = [] } = useSWR<PlanAdmin[]>("/superadmin/planes");
-  const [abierta, setAbierta] = useState<string | null>(null);
+  const [abierta, setAbierta] = useState<Abierta | null>(null);
 
   const buscado = plano(f.buscar);
   const coinciden = (data ?? []).filter((e) => (!f.plan || e.plan.id === f.plan) && (!buscado || plano(`${e.nombre} ${e.dueno?.nombreCompleto ?? ""} ${e.dueno?.correo ?? ""} ${e.dueno?.telefono ?? ""} ${e.dueno?.ci ?? ""}`).includes(buscado)));
-  const lista = coinciden.filter((e) => !f.estado || estadoTienda(e) === f.estado);
+  const lista = coinciden.filter((e) => !f.estado || (f.estado === POR_ACTIVAR ? porActivar(e) : estadoTienda(e) === f.estado));
+  const avisaron = coinciden.filter(porActivar).length;
   // Solo las situaciones en que hay alguna tienda: así caben en una fila
   const estados = (Object.keys(NOMBRE_ESTADO_TIENDA) as EstadoTienda[]).filter((s) => s === f.estado || data?.some((e) => estadoTienda(e) === s));
   const cuenta = (n: number) => data && <span className="font-normal tabular-nums opacity-80">{n}</span>;
 
   return (
-    <Pagina titulo="Tiendas">
+    <Pagina titulo="Tiendas" acciones={<BotonRegalar />}>
       <div className="mb-4 space-y-3">
         <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
           <Segmentado
             etiqueta="Cómo están" etiquetaOculta className="w-max" valor={f.estado} alCambiar={(estado) => cambiar({ estado })}
-            opciones={[{ valor: "", texto: <>Todas{cuenta(coinciden.length)}</> }, ...estados.map((s) => ({ valor: s as string, texto: <>{NOMBRE_ESTADO_TIENDA[s][1]}{cuenta(coinciden.filter((e) => estadoTienda(e) === s).length)}</> }))]}
+            opciones={[{ valor: "", texto: <>Todas{cuenta(coinciden.length)}</> }, ...(avisaron || f.estado === POR_ACTIVAR ? [{ valor: POR_ACTIVAR, texto: <>Por activar{cuenta(avisaron)}</> }] : []), ...estados.map((s) => ({ valor: s as string, texto: <>{NOMBRE_ESTADO_TIENDA[s][1]}{cuenta(coinciden.filter((e) => estadoTienda(e) === s).length)}</> }))]}
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -65,7 +68,7 @@ export default function Tiendas() {
             </thead>
             <tbody>
               {lista.map((e) => (
-                <tr key={e.id} data-abre data-elegida={abierta === e.id ? "" : undefined} onClick={() => setAbierta(e.id)}>
+                <tr key={e.id} data-abre data-elegida={abierta?.id === e.id ? "" : undefined} onClick={() => setAbierta({ id: e.id, modo: "ver" })}>
                   <td>
                     <button type="button" className="block max-w-full truncate text-base font-semibold">{e.nombre}</button>
                     <span className="block truncate text-tinta-2">{e.dueno?.nombreCompleto ?? "Sin dueño principal"}</span>
@@ -75,14 +78,14 @@ export default function Tiendas() {
                   <td className="num max-lg:hidden">{numero(e.tiene.prendas)}</td>
                   <td className="num max-lg:hidden">{numero(e.tiene.ventas)}</td>
                   <td className="whitespace-nowrap max-xl:hidden">{fechaCorta(e.fechaRegistro)}</td>
-                  <td><InsigniaTienda estado={estadoTienda(e)} /></td>
+                  <td><span className="flex flex-col items-start gap-1"><InsigniaTienda estado={estadoTienda(e)} />{porActivar(e) && <Insignia tono="aviso" icono={<ReceiptIcon size={14} weight="fill" aria-hidden />}>Dice que pagó</Insignia>}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      <FichaTienda empresa={data?.find((e) => e.id === abierta) ?? null} planes={planes} alCerrar={() => setAbierta(null)} />
+      <FichaTienda empresas={data} abierta={abierta} planes={planes} alCambiar={setAbierta} />
     </Pagina>
   );
 }

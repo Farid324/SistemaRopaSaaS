@@ -298,11 +298,11 @@ Confirman lo que acaba de pasar y, si se puede, ofrecen “Deshacer”. Se posan
 
 ### Papel
 
-Comprobantes y tickets salen de una ranura, a saltos, como de una impresora térmica. Son blancos en los dos temas y se imprimen en negro puro. El ticket de la suscripción vuelve a salir cada vez que se elige otro plan u otro tiempo, y su QR se achica en ventanas bajas antes que cortarse.
+Comprobantes y tickets salen de una ranura, a saltos, como de una impresora térmica. Son blancos en los dos temas y se imprimen en negro puro. El ticket de la suscripción vuelve a salir cada vez que se elige otro plan u otro tiempo, y su QR se achica en ventanas bajas antes que cortarse. Cuando la tienda avisa que pagó, queda sin QR y con el sello “En revisión”.
 
 ### Rebaja en el mostrador
 
-Se hace sobre el mismo ticket, sin abrir nada encima: al tocar el precio de una prenda se despliegan cuatro montos y “Otro”, y después el motivo, que es opcional. El total cambia al tocar, y elegir el motivo cierra. “Rebajar a todas” respeta a la que ya tenía más. Lo bajado se ve en una marca mantequilla (“-Bs 20”), la misma en el ticket, en Ventas y en el total del periodo. En el comprobante del cliente va el precio anterior tachado, sin el motivo: ese queda para la tienda.
+Se hace sobre el mismo ticket, sin abrir nada encima. Cada prenda, aunque sea la única, lleva “Rebajar” bajo su precio, con borde para que se vea que es un botón: despliega cuatro montos y “Otro”, y después el motivo, que es opcional. El total cambia al tocar, y elegir el motivo cierra. Con dos prendas o más aparecen “Rebajar a todas”, que respeta a la que ya tenía más, y el motivo “Lleva varias”. Lo bajado se ve en una marca mantequilla (“-Bs 20”) en el lugar del botón, la misma en Ventas y en el total del periodo. El código y la talla nunca se cortan: con ellos se comprueba que es la prenda que se tiene en la mano. En el comprobante del cliente va el precio anterior tachado, sin el motivo: ese queda para la tienda.
 
 ### Caja
 
@@ -313,7 +313,11 @@ Lo que entró a la caja es una sola cinta: primero el cambio, después lo vendid
 Lo que se ofrece y lo que queda cuelga de la cinta por un hilo y se mece al aparecer. Hay dos:
 
 - **De plan** (`components/suscripcion/etiqueta.tsx`): en la portada y en Super Admin, el mismo dibujo. La talla enorme y el papel (blanco, lila o negro) los decide el lugar en que cuelga; el botón y la franja de la novedad usan siempre lo que más contrasta con ese papel.
-- **De vigencia** (`components/suscripcion/vigencia.tsx`): los días que le quedan a una tienda. Blanca mientras prueba, lila cuando ya pagó, con un sello que cae si está pagada, vencida o en pausa. El número se angosta cuando hay sello, para que nunca lo tape.
+- **De vigencia** (`components/suscripcion/vigencia.tsx`): los días que le quedan a una tienda. Blanca en los días gratis, lila cuando ya pagó, negra si es gratis siempre, con un sello que cae si está pagada, vencida o en pausa. El número se angosta cuando hay sello, para que nunca lo tape.
+
+### Por activar
+
+En Super Admin, lo primero de Resumen son las tiendas que dicen que ya pagaron (`components/admin/por-activar.tsx`), cada una con su monto, “Ver chat” y “Activar”. El número de las que esperan va junto a “Resumen” en el menú, en todas las secciones. Vacío no desaparece: en una línea dice qué va a aparecer ahí.
 
 ### Gráficos
 

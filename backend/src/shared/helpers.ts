@@ -56,5 +56,8 @@ export function puedeEditarPrendas(user: UsuarioSesion): boolean {
   return user.rol !== 'EMPLEADO' || user.permisoEditarPrendas;
 }
 
+/** Los correos se comparan sin mirar mayúsculas. */
+export const mismoCorreo = (correo: string) => ({ equals: correo, mode: 'insensitive' as const });
+
 /** Quien se registró en la web no dio su CI: la base guarda uno inventado, que no se le muestra a nadie. */
 export const ciReal = (ci: string): string | null => (/^(CLIENTE|GOOGLE)-/.test(ci) ? null : ci);

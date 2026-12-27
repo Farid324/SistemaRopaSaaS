@@ -10,5 +10,5 @@ export default async function PaginaCambiar() {
   const perfil = await obtenerSesion();
   if (!perfil) redirect("/entrar");
   if (!perfil.debeCambiarPass) redirect(inicioDe(perfil));
-  return <Cambiar nombre={perfil.nombreCompleto.split(" ")[0]} />;
+  return <Cambiar nombre={perfil.nombreCompleto.split(" ")[0]} conCi={perfil.rol !== "OWNER_PRINCIPAL"} />;
 }

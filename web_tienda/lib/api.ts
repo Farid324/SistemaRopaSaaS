@@ -13,11 +13,15 @@ export class ErrorApi extends Error {
   get campo() { return this.datos.campo as string | undefined; }
 }
 
-export async function api<T = unknown>(ruta: string, metodo: "GET" | "POST" | "PUT" | "DELETE" = "GET", cuerpo?: unknown): Promise<T> {
+export async function api<T = unknown>(
+  ruta: string, metodo: "GET" | "POST" | "PUT" | "DELETE" = "GET", cuerpo?: unknown,
+  /** `keepalive`: la petición termina aunque la persona salga de la página, por ejemplo a WhatsApp. */
+  opciones?: Pick<RequestInit, "keepalive">,
+): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`/api${ruta}`, {
-      method: metodo,
+      ...opciones, method: metodo,
       headers: cuerpo === undefined ? undefined : { "Content-Type": "application/json" },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });

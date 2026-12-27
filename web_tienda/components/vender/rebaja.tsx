@@ -18,7 +18,13 @@ function deTodas(prendas: EnVenta[]): EnVenta | undefined {
 }
 
 /** Cuánto se le baja a una prenda en el mostrador, o a cada una de varias. Se aplica al tocar: el total cambia en el momento. */
-export function Rebaja({ prendas, alRebajar, alCerrar }: { prendas: EnVenta[]; alRebajar: (nuevas: EnVenta[]) => void; alCerrar: () => void }) {
+export function Rebaja({ prendas, sola, alRebajar, alCerrar }: {
+  prendas: EnVenta[];
+  /** Es la única de la venta: no se rebaja porque lleve varias. */
+  sola?: boolean;
+  alRebajar: (nuevas: EnVenta[]) => void;
+  alCerrar: () => void;
+}) {
   const caja = useRef<HTMLDivElement>(null);
   const [antes] = useState(prendas); // como estaban al abrir: se puede probar un monto y después otro
   const comun = deTodas(antes);
@@ -60,9 +66,9 @@ export function Rebaja({ prendas, alRebajar, alCerrar }: { prendas: EnVenta[]; a
       }}
     >
       <p className="mb-1.5 font-semibold">{varias ? "¿Cuánto le bajas a cada una?" : "¿Cuánto le bajas?"}</p>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <Toques etiqueta="Montos" valor={monto} alElegir={bajar} opciones={MONTOS.map((valor) => ({ valor, texto: valor, desactivada: precios.every((p) => p <= Number(valor)) }))} />
-        <span className="relative min-w-0 flex-1">
+        <span className="relative min-w-20 flex-1">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-tinta-2">Bs</span>
           <input
             aria-label="Otro monto" inputMode="decimal" autoComplete="off" placeholder="Otro" maxLength={9} value={MONTOS.includes(monto) ? "" : monto} onChange={(e) => bajar(e.target.value)}
@@ -82,7 +88,7 @@ export function Rebaja({ prendas, alRebajar, alCerrar }: { prendas: EnVenta[]; a
           )}
           <p className="mt-3 mb-1.5 font-semibold">¿Por qué? <span className="font-normal text-tinta-2">(opcional)</span></p>
           <Toques
-            etiqueta="Motivo" valor={escribiendo ? "otro" : motivo} opciones={[...MOTIVOS, "otro"].map((valor) => ({ valor, texto: valor === "otro" ? "Otro" : valor }))}
+            etiqueta="Motivo" valor={escribiendo ? "otro" : motivo} opciones={[...MOTIVOS.filter((m) => !sola || m !== "Lleva varias" || m === motivo), "otro"].map((valor) => ({ valor, texto: valor === "otro" ? "Otro" : valor }))}
             alElegir={(m) => (m === "otro" ? explicar("", true) : explicar(m))}
           />
           {escribiendo && <input aria-label="Motivo de la rebaja" autoFocus maxLength={80} placeholder="Le falta un botón" value={motivo} onChange={(e) => explicar(e.target.value, true)} className="campo mt-1.5 h-8 min-h-0 py-0 text-sm tactil:h-10" />}

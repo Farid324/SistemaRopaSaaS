@@ -66,27 +66,28 @@ enum EstadoVenta {
 enum Cobro {
   PRUEBA // días gratis al empezar
   PAGADO
-  CORTESIA // gratis y sin vencimiento: la da el Super Admin
+  CORTESIA // gratis para siempre: la regala el Super Admin
   SIN_ACTIVAR // nació sin días gratis y espera su primer pago
 }
 
 // ═══════════════════ TABLAS ═══════════════════
 
 model PlanSuscripcion {
-  id                 String    @id @default(uuid())
+  id                 String      @id @default(uuid())
   nombre             String // Semilla, Crecimiento, Corporativo
-  precioBsMensual    Float     @default(0)
+  precioBsMensual    Float       @default(0)
   precioBsTrimestral Float?
   precioBsAnual      Float?
-  rebajaPct          Int       @default(0) // % que se descuenta de todos sus precios. 0 = sin rebaja
-  rebajaHasta        DateTime? @db.Date // último día de la rebaja. Vacío = hasta que se quite
+  rebajaPct          Int         @default(0) // % que se descuenta de todos sus precios. 0 = sin rebaja
+  rebajaHasta        DateTime?   @db.Date // último día de la rebaja. Vacío = hasta que se quite
   limitePrendas      Int // sin contar las vendidas
   limiteSucursal     Int // 999 = sin límite
-  limiteEmpleados    Int       @default(2) // 999 = sin límite
-  accesoWeb          Boolean   @default(false)
+  limiteEmpleados    Int         @default(2) // 999 = sin límite
+  accesoWeb          Boolean     @default(false)
   novedad            String? // lo nuevo del plan, en una línea: "Ahora 5.000 prendas, antes 3.000"
-  visible            Boolean   @default(true) // se ofrece en la portada y en Suscripción
+  visible            Boolean     @default(true) // se ofrece en la portada y en Suscripción
   empresas           Empresa[]
+  avisos             AvisoPago[]
 }
 
 model Empresa {
@@ -108,6 +109,7 @@ model Empresa {
   ventas     Venta[]
   gastos     Gasto[]
   pagos      PagoPlan[]
+  aviso      AvisoPago?
 
   @@index([enlace])
 }
@@ -131,6 +133,21 @@ model PagoPlan {
 
   @@index([empresaId, fecha])
   @@index([fecha])
+}
+
+// ── Avisos de pago ──
+// Lo que una tienda dice que pagó al mandar su comprobante por WhatsApp. Espera a que el Super Admin vea
+// el dinero y la active. Hay uno por tienda: si avisa otra vez, el nuevo reemplaza al anterior.
+model AvisoPago {
+  empresaId String          @id
+  empresa   Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  fecha     DateTime        @default(now())
+  planId    String
+  plan      PlanSuscripcion @relation(fields: [planId], references: [id])
+  meses     Int
+  monto     Float // lo que costaba ese día
+  quien     String // nombre de quien avisó
+  noLlego   Boolean         @default(false) // el Super Admin buscó el dinero y no estaba
 }
 
 model Sucursal {

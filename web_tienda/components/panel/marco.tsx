@@ -22,7 +22,11 @@ export interface Destino {
   texto: string;
   Icono: Icon;
   destacado?: boolean;
+  /** Cuántas cosas esperan ahí. */
+  cuenta?: number;
 }
+
+const Cuenta = ({ n, className }: { n?: number; className: string }) => (n ? <span className={unir("flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums", className)}>{n}<span className="sr-only"> por activar</span></span> : null);
 
 const esAqui = (ruta: string, href: string) => (href === "/panel" || href === "/super-admin" ? ruta === href : ruta.startsWith(href));
 
@@ -85,15 +89,15 @@ export function MarcoBase({ perfil, nombre, inicio, destinos, menu, contexto, co
         <nav aria-label="Principal" className="mt-4 px-3">
           <Ventana
             vertical elegido={ruta} interior="flex flex-col gap-1"
-            copia={destinos.map(({ href, texto, Icono }) => <span key={href} className={claseItem}><Icono size={20} weight="fill" />{texto}</span>)}
+            copia={destinos.map(({ href, texto, Icono, cuenta }) => <span key={href} className={claseItem}><Icono size={20} weight="fill" />{texto}<Cuenta n={cuenta} className="ml-auto bg-impresion text-white" /></span>)}
           >
-            {destinos.map(({ href, texto, Icono }, i) => (
+            {destinos.map(({ href, texto, Icono, cuenta }, i) => (
               <Link
                 key={href} href={href} aria-current={i === actual ? "page" : undefined} data-elegido={i === actual ? "" : undefined}
                 transitionTypes={[i > actual ? "abajo" : "arriba"]}
                 className={unir(claseItem, "text-barra-tinta-2 transition-colors duration-150 hover:bg-barra-2 hover:text-barra-tinta")}
               >
-                <Icono size={20} aria-hidden />{texto}
+                <Icono size={20} aria-hidden />{texto}<Cuenta n={cuenta} className="ml-auto bg-cinta text-impresion" />
               </Link>
             ))}
           </Ventana>
@@ -128,12 +132,13 @@ export function MarcoBase({ perfil, nombre, inicio, destinos, menu, contexto, co
       <main id="contenido">{children}</main>
 
       <nav aria-label="Principal" className="no-imprimir fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-linea bg-superficie px-1 pb-[env(safe-area-inset-bottom,0px)] lg:hidden">
-        {abajo.map(({ href, texto, Icono, destacado: d }) => {
+        {abajo.map(({ href, texto, Icono, destacado: d, cuenta }) => {
           const aqui = esAqui(ruta, href);
           return (
             <Link key={href} href={href} aria-current={aqui ? "page" : undefined} className={unir("flex h-16 flex-col items-center justify-center gap-0.5 text-xs font-semibold", aqui || d ? "text-tinta" : "text-tinta-2")}>
-              <span className={unir("flex h-8 items-center justify-center rounded-control px-4 transition-colors duration-150", d ? "bg-cinta text-impresion" : aqui && "bg-superficie-2")}>
+              <span className={unir("relative flex h-8 items-center justify-center rounded-control px-4 transition-colors duration-150", d ? "bg-cinta text-impresion" : aqui && "bg-superficie-2")}>
                 <Icono size={22} weight={aqui || d ? "fill" : "regular"} aria-hidden />
+                <Cuenta n={cuenta} className="absolute -top-1 right-0 bg-cinta text-impresion" />
               </span>
               {texto}
             </Link>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { IdentificationBadgeIcon, StorefrontIcon, UserIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { FichaPersona, otrasCuentas } from "@/components/admin/ficha-persona";
+import { Regalar } from "@/components/admin/regalar";
 import { Pagina } from "@/components/panel/marco";
 import { Avatar } from "@/components/ui/avatar";
 import { Boton } from "@/components/ui/boton";
@@ -47,6 +48,7 @@ function Cuenta({ persona: p }: { persona: PersonaAdmin }) {
 export default function Personas() {
   const { valores: f, cambiar, hayFiltros, limpiar } = useFiltros(FILTROS);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const [regalo, setRegalo] = useState<string | null>(null); // el correo de quien recibe una tienda
 
   const entreFechas = f.periodo === "rango";
   const alReves = !!f.desde && !!f.hasta && f.desde > f.hasta;
@@ -125,7 +127,8 @@ export default function Personas() {
           </>
         )}
       </div>
-      <FichaPersona persona={data?.items.find((p) => p.id === abierta) ?? null} alCerrar={() => setAbierta(null)} />
+      <FichaPersona persona={data?.items.find((p) => p.id === abierta) ?? null} alRegalar={(correo) => { setAbierta(null); setRegalo(correo); }} alCerrar={() => setAbierta(null)} />
+      <Regalar abierto={regalo !== null} correo={regalo ?? ""} alCerrar={() => setRegalo(null)} />
     </Pagina>
   );
 }

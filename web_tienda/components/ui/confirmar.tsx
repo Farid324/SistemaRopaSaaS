@@ -53,7 +53,7 @@ export function ProveedorConfirmar({ children }: { children: ReactNode }) {
             {pregunta.escribir && (
               <Entrada className="mt-4" etiqueta={`Escribe “${pregunta.escribir}” para confirmar`} value={escrito} alCambiar={setEscrito} autoFocus />
             )}
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap-reverse justify-end gap-2">
               {pregunta.cancelar !== null && <Boton autoFocus={!pregunta.escribir && pregunta.peligro} onClick={() => cerrar(false)}>{pregunta.cancelar ?? "Cancelar"}</Boton>}
               <Boton type="submit" variante={pregunta.peligro ? "peligro" : "primario"} disabled={falta} autoFocus={!pregunta.escribir && !pregunta.peligro}>{pregunta.accion}</Boton>
             </div>

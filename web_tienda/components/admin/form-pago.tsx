@@ -12,17 +12,17 @@ export interface DatosPago { planId: string; meses: number; monto: number; nota?
 
 const TIEMPOS = [{ valor: "1", texto: "1 mes" }, { valor: "3", texto: "3 meses" }, { valor: "12", texto: "1 año" }, { valor: "", texto: "Otro" }];
 
-/** Anotar un pago que ya llegó. El monto sale del precio del plan y se puede corregir. */
+/** Activar una tienda con un pago que ya llegó. Parte de lo que avisó la tienda; si no avisó, del precio de su plan. */
 export function FormPago({ empresa: e, planes, envio: { errores, marcar, corregir }, alEnviar }: {
   empresa: EmpresaAdmin;
   planes: PlanAdmin[];
   envio: Pick<ReturnType<typeof useEnvio>, "errores" | "marcar" | "corregir">;
   alEnviar: (d: DatosPago) => void;
 }) {
-  const [planId, setPlanId] = useState(e.plan.id);
-  const [tiempo, setTiempo] = useState("1");
+  const [planId, setPlanId] = useState(e.aviso?.planId ?? e.plan.id);
+  const [tiempo, setTiempo] = useState(String(e.aviso?.meses ?? 1));
   const [otro, setOtro] = useState("2");
-  const [escrito, setEscrito] = useState<string | null>(null); // null: el precio del plan
+  const [escrito, setEscrito] = useState(e.aviso ? paraCampo(e.aviso.monto) : null); // null: el precio del plan
   const [nota, setNota] = useState("");
 
   const plan = planes.find((p) => p.id === planId)!;
@@ -43,6 +43,7 @@ export function FormPago({ empresa: e, planes, envio: { errores, marcar, corregi
   return (
     <form id="pago" noValidate className="space-y-5" onSubmit={(ev) => { ev.preventDefault(); enviar(); }}>
       {errores.general && <Nota tono="peligro">{errores.general}</Nota>}
+      {e.aviso && !e.aviso.noLlego && <Nota>Esto es lo que dice que pagó. Compáralo con el comprobante y corrígelo si hace falta.</Nota>}
       <Selector
         etiqueta="Plan" value={planId} alCambiar={(id) => { setPlanId(id); setEscrito(null); }} error={errores.planId}
         opciones={planes.filter((p) => p.precios.length || p.id === e.plan.id).map((p) => ({ valor: p.id, texto: `${p.nombre}${p.precios[0] ? ` (${bs(p.precios[0].final)} al mes)` : ""}` }))}
@@ -54,10 +55,11 @@ export function FormPago({ empresa: e, planes, envio: { errores, marcar, corregi
       <Entrada etiqueta="Cuánto pagó" className="max-w-48" antes="Bs" inputMode="decimal" value={monto} alCambiar={(t) => { setEscrito(t); corregir("monto"); }} error={errores.monto} />
       <Entrada etiqueta="Nota" opcional maxLength={200} value={nota} alCambiar={setNota} error={errores.nota} placeholder="Banco, número de comprobante…" ayuda="Solo la ves tú." />
 
-      {meses >= 1 && meses <= 24 && <p className="border-t border-linea pt-4">Queda pagada hasta el <b>{fechaCompleta(mediodia(pagadaHasta(e.suscripcion, meses)))}</b>. Al dueño le llega un recibo por correo.</p>}
-      {situacion === "CORTESIA" && <Nota tono="aviso">Deja de ser de cortesía y empieza a pagar desde hoy.</Nota>}
+      {meses >= 1 && meses <= 24 && <p className="border-t border-linea pt-4">Queda activa hasta el <b>{fechaCompleta(mediodia(pagadaHasta(e.suscripcion, meses)))}</b>. Al dueño le llega un recibo por correo.</p>}
+      {situacion === "CORTESIA" && <Nota tono="aviso">Deja de ser gratis y empieza a pagar desde hoy.</Nota>}
       {plan.id !== e.plan.id && situacion === "ACTIVA" && !!quedan && <Nota tono="aviso">Le {quedan === 1 ? "queda" : "quedan"} {cuantas(quedan, "día")} ya pagados de {e.plan.nombre}: con este pago pasan a {plan.nombre}. Si no corresponde, corrige después la fecha en que vence.</Nota>}
       {apretado && <Nota tono="aviso">{apretado} No pierde nada, pero no podrá agregar más hasta quedar dentro del límite.</Nota>}
+      {e.estado !== "ACTIVO" && <Nota tono="aviso">Está suspendida: también recupera el acceso.</Nota>}
     </form>
   );
 }

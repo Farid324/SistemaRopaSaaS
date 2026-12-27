@@ -15,12 +15,18 @@ router.post('/empresas/:id/baja', superAdminController.darDeBaja);
 router.get('/empresas/:id/pagos', superAdminController.pagos);
 router.post('/empresas/:id/pagos', superAdminController.registrarPago);
 router.put('/empresas/:id/vence', superAdminController.fijarVencimiento);
-router.put('/empresas/:id/cortesia', superAdminController.cortesia);
+router.post('/empresas/:id/no-llego', superAdminController.noLlego);
+router.put('/empresas/:id/gratis', superAdminController.darGratis);
+router.delete('/empresas/:id/gratis', superAdminController.quitarGratis);
+router.post('/empresas/:id/clave', superAdminController.otraClave);
 router.delete('/pagos/:id', superAdminController.anularPago);
+
+router.get('/regalo', superAdminController.quienEs);
+router.post('/regalo', superAdminController.regalar);
 
 router.get('/usuarios', superAdminController.usuarios);
 router.put('/usuarios/:id/estado', superAdminController.cambiarEstadoUsuario);
-router.delete('/usuarios/:id', superAdminController.eliminarCliente);
+router.delete('/usuarios/:id', superAdminController.eliminarCuenta);
 
 router.get('/planes', superAdminController.planes);
 router.put('/planes/:id', superAdminController.actualizarPlan);

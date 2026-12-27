@@ -48,6 +48,8 @@ const enCifras = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA });
 /** Día en Bolivia, "AAAA-MM-DD". */
 export const diaDe = (fecha: string | Date) => enCifras.format(new Date(fecha));
 export const hoy = () => diaDe(new Date());
+/** "Hoy", "Ayer" o la fecha. */
+export const queDia = (fecha: string) => ({ [hoy()]: "Hoy", [sumarDias(hoy(), -1)]: "Ayer" })[diaDe(fecha)] ?? fechaCorta(fecha);
 
 const conAnio = f({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
 /** "jueves, 25 de diciembre". Dice el año solo si no es el actual. */

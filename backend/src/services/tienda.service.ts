@@ -3,7 +3,7 @@
 // Catálogo público. Solo salen prendas disponibles que la tienda publicó, de una empresa con
 // el plan al día y que incluya la web, y solo con los datos que puede ver cualquiera.
 
-import type { EstadoPrenda, ParaQuien, Prisma } from '@prisma/client';
+import type { Cobro, EstadoPrenda, ParaQuien, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ApiError } from '../shared/errores';
 import { clave, COLORES, conPalabras, palabrasDe, simple, tieneTodas } from '../shared/ropa';
@@ -264,4 +264,17 @@ export async function enlaceLibre(nombre: string, db: Pick<typeof prisma, 'empre
   let enlace = base;
   for (let n = 2; usados.has(enlace); n++) enlace = `${base}-${n}`;
   return enlace;
+}
+
+/** Crea una tienda con su primera sucursal. La usan quien abre la suya y el Super Admin cuando regala una. */
+export async function abrirTienda(
+  tx: Prisma.TransactionClient,
+  d: { nombre: string; telefono: string; ciudad?: string | null; planId: string },
+  cobro: { cobro: Cobro; venceEl?: Date },
+) {
+  // De a una: dos tiendas con el mismo nombre no pueden quedarse con la misma dirección
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('enlace'))`;
+  const empresa = await tx.empresa.create({ data: { nombre: d.nombre, enlace: await enlaceLibre(d.nombre, tx), planId: d.planId, ...cobro } });
+  const sucursal = await tx.sucursal.create({ data: { nombre: 'Casa matriz', empresaId: empresa.id, telefono: d.telefono, ciudad: d.ciudad } });
+  return { id: empresa.id, sucursalId: sucursal.id };
 }

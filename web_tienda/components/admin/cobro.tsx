@@ -50,7 +50,7 @@ export function Cobro() {
   return (
     <section id="cobro" className="mt-14 scroll-mt-6" aria-labelledby="titulo-cobro">
       <h2 id="titulo-cobro" className="text-xl font-bold">Cómo te pagan</h2>
-      <p className="mt-1 mb-4 max-w-[68ch] text-tinta-2">Cada dueño ve este QR en Suscripción, paga desde su banco y te manda el comprobante. Cuando el dinero esté en tu cuenta, registra el pago en su tienda.</p>
+      <p className="mt-1 mb-4 max-w-[68ch] text-tinta-2">Cada dueño ve este QR en Suscripción, paga desde su banco y te manda el comprobante. La tienda aparece en “Por activar”, en Resumen: cuando el dinero esté en tu cuenta, la activas ahí.</p>
       <div className="panel p-5 sm:p-6">
         {data ? (
           <div className="grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)]">
